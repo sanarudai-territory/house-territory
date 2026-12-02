@@ -3,7 +3,7 @@
  const rawGet=Storage.prototype.getItem,rawSet=Storage.prototype.setItem;
  const allowed=k=>/^(territory-usage-v1|hirosawa-osm-visits-v1|territory-visits-[\w-]+|(?:hirosawa|territory-[\w-]+)-(?:service|people|area-note|custom|removed)-v1)$/.test(k);
  let password=sessionStorage.getItem('respect-session')||'', versions={}, queue=Promise.resolve(), pending=0, failed=false;
- const box=document.createElement('div');box.style.cssText='position:relative;z-index:1;background:#28523e;color:white;padding:3px 8px;text-align:center;font:12px system-ui';box.textContent='共有データを読み込み中…';box.id='syncStatus';const host=document.querySelector('.map-footer');if(host){box.style.cssText='';host.insertBefore(box,host.querySelector('#adminReturn'));}else {const homeSync=document.getElementById("homeSync");const isHome=homeSync&&!new URLSearchParams(location.search).get("view");if(isHome){homeSync.append(box);box.style.cssText="";}else document.body.prepend(box);}document.body.inert=true;
+ const box=document.createElement('div');box.style.cssText='position:relative;z-index:1;background:#28523e;color:white;padding:3px 8px;text-align:center;font:12px system-ui';box.textContent='共有データを読み込み中…';box.id='syncStatus';box.style.setProperty('display','none','important');const host=document.querySelector('.map-footer');if(host){box.style.cssText='';host.insertBefore(box,host.querySelector('#adminReturn'));}else {const homeSync=document.getElementById("homeSync");const isHome=homeSync&&!new URLSearchParams(location.search).get("view");if(isHome){homeSync.append(box);box.style.cssText="";}else document.body.prepend(box);}box.style.setProperty('display','none','important');document.body.inert=true;
  async function api(action,extra={}){const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action,password,...extra})});const d=await r.json();if(!d.ok)throw Error(d.error||'共有通信失敗');return d;}
  try{
  let login,areas,data;
@@ -32,5 +32,5 @@ function merge(k,b,l,r){const B=JSON.parse(b),L=JSON.parse(l),R=JSON.parse(r),eq
  }
  document.body.inert=false;box.hidden=!offline&&!Object.keys(outbox).length;if(offline)box.textContent='↻';
  for(const s of document.querySelectorAll('script[type="application/x-territory-script"]')){const el=document.createElement('script');el.textContent=s.textContent;s.replaceWith(el);}
- }catch(e){document.body.inert=false;box.textContent='共有データを開けません：'+e.message;box.style.background='#982f36';const b=document.createElement('button');b.textContent='再読み込み';b.onclick=()=>location.reload();box.append(b);}
+ }catch(e){document.body.inert=false;box.style.removeProperty('display');box.hidden=false;box.textContent='共有データを開けません：'+e.message;box.style.background='#982f36';const b=document.createElement('button');b.textContent='再読み込み';b.onclick=()=>location.reload();box.append(b);}
 })();
