@@ -1,4 +1,4 @@
-const CACHE='territory-shell-v19';
+const CACHE='territory-shell-v20';
 const shell=['manifest.webmanifest','icon-192.png','icon-512.png','territories.html','index.html','viewer.html','admin.html','manage.html','publish.html','data.html','manage-map.html','create.html','shared-sync.js?v=35','password-dialog.js?v=1','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js','https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js','https://cdn.jsdelivr.net/npm/osmtogeojson@3.0.0-beta.5/osmtogeojson.js','https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(shell.map(u=>new Request(u,{cache:"reload"})));await self.skipWaiting();})()));
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
