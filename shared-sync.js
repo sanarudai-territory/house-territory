@@ -16,7 +16,7 @@
  if(!offline&&areas.initialized)rawSet.call(localStorage,'territory-admin-v1',JSON.stringify(areas.areas));
  const local={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(allowed(k))local[k]=rawGet.call(localStorage,k);}
  for(const [k,v] of Object.entries(data.records)){if(outbox[k])continue;versions[k]=v.version;if(local[k]!=null&&local[k]!==v.value)rawSet.call(localStorage,'shared-backup:'+k,local[k]);rawSet.call(localStorage,k,v.value);}
- for(const [k,value] of Object.entries(local)){if(!offline&&!outbox[k]&&!versions[k]){const d=await api('saveSharedRecords',{key:k,value,version:''});versions[k]=d.version;}}
+ for(const [k,value] of Object.entries(local)){if(new URLSearchParams(location.search).get('readonly')!=='1'&&!offline&&!outbox[k]&&!versions[k]){const d=await api('saveSharedRecords',{key:k,value,version:''});versions[k]=d.version;}}
  const area=new URLSearchParams(location.search).get('area')||'1';if(location.pathname.endsWith('/index.html')&&login.role!=='admin'&&areas.initialized&&!areas.areas.some(a=>a.id===area&&a.published!==false)){location.replace('territories.html');return;}
  if(!offline)rawSet.call(localStorage,cacheKey,JSON.stringify({login,areas:{initialized:areas.initialized,areas:areas.areas.map(a=>({id:a.id,published:a.published}))},versions}));
  const visit=k=>/^(hirosawa-osm-visits-v1|territory-visits-[\w-]+|(?:hirosawa|territory-[\w-]+)-(?:people|service)-v1)$/.test(k);
