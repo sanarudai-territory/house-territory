@@ -42,9 +42,9 @@
  const outbox=JSON.parse(rawGet.call(localStorage,outboxKey)||'{}');const saveOutbox=()=>rawSet.call(localStorage,outboxKey,JSON.stringify(outbox));
  [areas,data]=await Promise.all([api('getFastAreas',mapOnly?{areaId}:{}),api('getSharedRecords')]);
  window.territoryAuthenticatedLogin=login;
- if(!offline&&areas.initialized){if(listOnly||!mapOnly){window.territoryListAreas=areas.areas.map(({buildings,...a})=>a); }else if(location.pathname.endsWith('/index.html')){const id=new URLSearchParams(location.search).get('area')||'1';window.territoryMapArea=areas.areas.find(a=>String(a.id)===id);}else rawSet.call(localStorage,'territory-admin-v1',JSON.stringify(areas.areas));}
+ if(!offline){if(listOnly||!mapOnly){window.territoryListAreas=areas.areas.map(({buildings,...a})=>a); }else if(location.pathname.endsWith('/index.html')){const id=new URLSearchParams(location.search).get('area')||'1';window.territoryMapArea=areas.areas.find(a=>String(a.id)===id);}else rawSet.call(localStorage,'territory-admin-v1',JSON.stringify(areas.areas));}
  if(offline&&listOnly)window.territoryListAreas=areas.areas; if(offline&&mapOnly){const a=JSON.parse(rawGet.call(localStorage,'territory-offline-area:'+areaId)||'null');if(a){areas={...areas,areas:[a]};window.territoryMapArea=a;}}
- step(90,'区域データを整理しています…');const local={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(allowed(k))local[k]=rawGet.call(localStorage,k);}
+ if(!data.records['territory-usage-v1']&&!outbox['territory-usage-v1'])rawSet.call(localStorage,'territory-usage-v1','{}');step(90,'区域データを整理しています…');const local={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(allowed(k))local[k]=rawGet.call(localStorage,k);}
  if(!data?.records||typeof data.records!=='object'||Array.isArray(data.records))throw Error('共有記録を取得できませんでした');
  for(const [k,v] of Object.entries(data.records)){if(!recordKeys.includes(k))continue;if(outbox[k])continue;versions[k]=v.version;if(local[k]===v.value)continue;if(local[k]!=null)rawSet.call(localStorage,'shared-backup:'+k,local[k]);rawSet.call(localStorage,k,v.value);}
  for(const [k,value] of Object.entries({})){if(!listOnly&&new URLSearchParams(location.search).get('readonly')!=='1'&&!offline&&!outbox[k]&&!versions[k]&&recordKeys.includes(k)){const d=await api('saveSharedRecords',{key:k,value,version:''});versions[k]=d.version;}}
