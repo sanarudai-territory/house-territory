@@ -11,7 +11,7 @@
 
  async function api(action,extra={}){
  const readOnly=['login','getSharedAreas','getSharedRecords','getFastAreas','getFastRecords','getRespectPoints','getMapPoints'].includes(action);
- const body=JSON.stringify({action,password:(sessionStorage.getItem('territory-api-password')||(()=>{const p=prompt('区域アプリのパスワードを入力してください')||'';if(p)sessionStorage.setItem('territory-api-password',p);return p})()),appRole:(new URLSearchParams(location.search).get('from')==='manage'||new URLSearchParams(location.search).get('mode')==='admin'||['create.html','data.html','manage-map.html','manage.html','publish.html'].some(x=>location.pathname.endsWith('/'+x))?'admin':'member'),...extra});
+ const body=JSON.stringify({action,appRole:(new URLSearchParams(location.search).get('from')==='manage'||new URLSearchParams(location.search).get('mode')==='admin'||['create.html','data.html','manage-map.html','manage.html','publish.html'].some(x=>location.pathname.endsWith('/'+x))?'admin':'member'),...extra});
  function validate(d){
  if(!d||typeof d!=='object')throw Error('サーバー応答が空です');
  if(!d.ok)return;
