@@ -2,7 +2,7 @@
   "id": "./",
   "name": "奉仕区域",
   "short_name": "奉仕区域",
-  "start_url": "./territories.html",
+  "start_url": "./territories.html?v=21",
   "scope": "./",
   "display": "standalone",
   "background_color": "#eae2d4",
