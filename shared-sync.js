@@ -23,10 +23,10 @@
  for(let attempt=0;attempt<(readOnly?2:1);attempt++){
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),60000);
   try{const r=await fetch(endpoint,{signal:controller.signal,cache:'no-store',method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body});if(!r.ok)throw Error('HTTP '+r.status);d=await r.json();validate(d);break;}
-  catch(err){if(!readOnly||attempt===1)throw Error(err.name==='AbortError'?'通信タイムアウト（60秒）':err.message);step(progress,'通信を再試行しています…');await new Promise(resolve=>setTimeout(resolve,1000));}
+  catch(err){if(!readOnly||attempt===1)throw Error(err.name==='AbortError'?'通信タイムアウト（60秒）':action+'：'+err.message);step(progress,'通信を再試行しています…');await new Promise(resolve=>setTimeout(resolve,1000));}
   finally{clearTimeout(timer);}
  }
- if(!d.ok)throw Error(d.error||'共有通信失敗');if(['login','getSharedAreas','getSharedRecords','getFastAreas','getFastRecords'].includes(action)){done.add(action);step(10+done.size*25,'共有データを取得しています…');}return d;
+ if(!d.ok)throw Error(action+'：'+(d.error||'共有通信失敗'));if(['login','getSharedAreas','getSharedRecords','getFastAreas','getFastRecords'].includes(action)){done.add(action);step(10+done.size*25,'共有データを取得しています…');}return d;
  }
  try{
  let login,areas,data;
@@ -37,12 +37,12 @@
  const sign=document.createElement('div');loading.firstElementChild.append(sign);
  await window.TerritoryGoogleAuth.signIn(sign);document.body.inert=true;sign.remove();
  login=await api('login');if(!login.user?.id)throw Error('認証情報がありません');
- const cacheKey='territory-v33-cache:'+login.user.id;const cached=null;
- const outboxKey='territory-v33-outbox:'+login.user.id;
+ const cacheKey='territory-v33-production-cache:'+login.user.id;const cached=null;
+ const outboxKey='territory-v33-production-outbox:'+login.user.id;
  const outbox=JSON.parse(rawGet.call(localStorage,outboxKey)||'{}');const saveOutbox=()=>rawSet.call(localStorage,outboxKey,JSON.stringify(outbox));
  [areas,data]=await Promise.all([api('getFastAreas',mapOnly?{areaId}:{}),api('getSharedRecords')]);
  window.territoryAuthenticatedLogin=login;
- if(!offline&&listOnly&&!areas.initialized){const fallback=await api('getSharedAreas');if(fallback.initialized||fallback.areas.length)areas=fallback;}if(!offline&&(areas.initialized||areas.areas.length)){if(listOnly||!mapOnly){window.territoryListAreas=areas.areas.map(({buildings,...a})=>a); }else if(location.pathname.endsWith('/index.html')){const id=new URLSearchParams(location.search).get('area')||'1';window.territoryMapArea=areas.areas.find(a=>String(a.id)===id);}else rawSet.call(localStorage,'territory-admin-v1',JSON.stringify(areas.areas));}
+ if(!offline&&!mapOnly&&(!areas.initialized||!areas.areas.length)){const fallback=await api('getSharedAreas');if(fallback.initialized||fallback.areas.length)areas=fallback;}if(!offline&&(areas.initialized||areas.areas.length)){if(listOnly||!mapOnly){window.territoryListAreas=areas.areas.map(({buildings,...a})=>a); }else if(location.pathname.endsWith('/index.html')){const id=new URLSearchParams(location.search).get('area')||'1';window.territoryMapArea=areas.areas.find(a=>String(a.id)===id);}else rawSet.call(localStorage,'territory-admin-v1',JSON.stringify(areas.areas));}
  if(offline&&listOnly)window.territoryListAreas=areas.areas; if(offline&&mapOnly){const a=JSON.parse(rawGet.call(localStorage,'territory-offline-area:'+areaId)||'null');if(a){areas={...areas,areas:[a]};window.territoryMapArea=a;}}
  if(!data.records['territory-usage-v1']&&!outbox['territory-usage-v1'])rawSet.call(localStorage,'territory-usage-v1','{}');step(90,'区域データを整理しています…');const local={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(allowed(k))local[k]=rawGet.call(localStorage,k);}
  if(!data?.records||typeof data.records!=='object'||Array.isArray(data.records))throw Error('共有記録を取得できませんでした');
