@@ -2,7 +2,7 @@
  const home=/\/territories(?:-list)?(?:-v\d+)?\.html$/.test(location.pathname)&&!new URLSearchParams(location.search).has('view')&&!new URLSearchParams(location.search).has('mode');
  if(home){for(const s of document.querySelectorAll('script[type="application/x-territory-script"]')){const el=document.createElement('script');el.textContent=s.textContent;s.replaceWith(el);}return;}
  const mapOnly=location.pathname.endsWith('/index.html'); const areaId=new URLSearchParams(location.search).get('area')||'1'; const prefix=areaId==='1'?'hirosawa':'territory-'+areaId; const recordKeys=['territory-usage-v1',...(mapOnly?['territory-visits-'+areaId,...(areaId==='1'?['hirosawa-osm-visits-v1']:[]),...['service','people','area-note','custom','removed'].map(x=>prefix+'-'+x+'-v1')]:[])]; const listOnly=/\/territories(?:-list)?(?:-v\d+)?\.html$/.test(location.pathname)&&!new URLSearchParams(location.search).has('mode');
- const endpoint='https://script.google.com/macros/s/AKfycbzR7w7A3asAo-DPJ324L038H6SEQBFl2ajSe50lrBnJPFp6Y-q-C1VSLR-fc4ud1kq-/exec';
+ const endpoint='https://script.google.com/macros/s/AKfycbx3KW68wYHb-XN35C5Gz16k_IpXgDi-7RBEoEip3lQSBav0bpHHFxnIBDtACZ0fJJpU/exec';
  const rawGet=Storage.prototype.getItem,rawSet=Storage.prototype.setItem;
  const allowed=k=>/^(territory-usage-v1|hirosawa-osm-visits-v1|territory-visits-[\w-]+|(?:hirosawa|territory-[\w-]+)-(?:service|people|area-note|custom|removed)-v1)$/.test(k);
  let password='', versions={}, queue=Promise.resolve(), pending=0, failed=false;
