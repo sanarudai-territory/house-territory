@@ -63,7 +63,7 @@ if(!raw){progress(55,'OSM公式APIで取得中…');say('OSM公式APIで取得�
 progress(75,'建物形状の変換中');await new Promise(r=>setTimeout(r,30));stage='建物形状の変換';const all=osmtogeojson(raw).features.filter(f=>['Polygon','MultiPolygon'].includes(f.geometry?.type)&&(f.properties?.building||f.properties?.tags?.building));
 stage='面積判定';let found=[],skipped=0,seen=new Set();let processed=0;for(const f of all){processed++;if(processed%20===0){progress(80+Math.floor(18*processed/all.length),'建物面積を判定中');await new Promise(r=>setTimeout(r,0));}try{const id=f.id||f.properties?.id;if(!id||seen.has(id))continue;const feature=turf.feature(f.geometry,{...f.properties,key:'osm-'+id});const fb=turf.bbox(feature);if(fb[2]<b[0]||fb[0]>b[2]||fb[3]<b[1]||fb[1]>b[3])continue;if(insideRatio(chosen,feature)>.5){found.push(feature);seen.add(id)}}catch(e){skipped++;console.warn('建物面積判定',f.id,e)}}
 
- if(skipped)throw Error('判定不能 '+skipped+'件');target.buildings=found;target.buildingsPending=false;done++;
+ if(skipped)throw Error('判定不能 '+skipped+'件');target.buildings=[...found,...target.buildings.filter(f=>String(f.properties?.key).startsWith('manual-')&&!found.some(g=>g.properties.key===f.properties.key))];target.buildingsPending=false;done++;
  }catch(e){failed.push('No.'+target.id+'：'+e.message);}}
  if(done&&pending.some(a=>!staged.includes(a))&&!await persist())return;pendingCount();render();progress(100,failed.length?'一部取得失敗':'取得完了');say('取得完了 '+done+'区域／未取得 '+failed.length+'区域'+(failed.length?'：'+failed.join(' ／ '):''));
  }finally{button.disabled=false;for(const id of ['new','undo','create','finalSave','markRespect','markRoom','markAuto','markSign','markCancel'])$(id).disabled=false;}}
