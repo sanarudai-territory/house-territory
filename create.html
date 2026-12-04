@@ -98,7 +98,7 @@ for(const type of ['room','auto']){const key='territory-special-'+type, status=$
 $('menu').hidden=true;$('managePanel').hidden=true;$('createPanel').hidden=false;current=null;pendingCount();render();requestAnimationFrame(()=>{map.invalidateSize();map.fitBounds(outer.getBounds(),{padding:[12,12]})});
 const startupMap=document.getElementById('map');
 const startupNotice=initStatus;startupNotice.id='startupNotice';map.invalidateSize();
-async function showStartupMap(){delete startupNotice.dataset.error;startupNotice.replaceChildren();startupNotice.textContent='80%　地図情報を読み込み中…';try{await loadSharedPoints();}catch(e){console.error(e);}if(true){startupNotice.remove();document.querySelector('main').inert=false;document.documentElement.classList.remove("starting");startupMap.style.visibility='visible';map.invalidateSize();}else{startupNotice.dataset.error='1';startupNotice.textContent='地図情報を取得できませんでした。';const retry=document.createElement('button');retry.textContent='再試行';retry.onclick=showStartupMap;startupNotice.append(retry);}}
+async function showStartupMap(){delete startupNotice.dataset.error;startupNotice.replaceChildren();startupNotice.textContent='80%　地図情報を読み込み中…';if(true){startupNotice.remove();document.querySelector('main').inert=false;document.documentElement.classList.remove("starting");startupMap.style.visibility='visible';map.invalidateSize();loadSharedPoints().catch(e=>console.error(e));}else{startupNotice.dataset.error='1';startupNotice.textContent='地図情報を取得できませんでした。';const retry=document.createElement('button');retry.textContent='再試行';retry.onclick=showStartupMap;startupNotice.append(retry);}}
 showStartupMap();
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadSharedPoints()});
 })();
