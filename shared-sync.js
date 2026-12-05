@@ -61,7 +61,7 @@
    token=await renewLogin(token);
    d=await request(action,extra,token);
   }
-  if(!d?.ok)throw Error(action+'：'+(d?.error||'共有通信失敗'));
+  if(!d?.ok){const err=Error(action+'：'+(d?.error||'共有通信失敗'));err.code=d?.code;throw err;}
   return d;
  }
 
@@ -286,5 +286,5 @@ function eq(a,b){if(a===b)return true;if(a===null||b===null||typeof a!=='object'
  };
  if(preview){document.getElementById('v23-refresh')?.remove();document.getElementById('listMain').inert=false;window.dispatchEvent(new Event('storage'));}step(100,'読み込み完了');loading.remove();document.body.inert=false;box.hidden=!offline&&!Object.keys(outbox).length;if(offline||Object.keys(outbox).length)box.textContent=(offline?'オフライン　':'')+'未送信データ '+Object.keys(outbox).length+'件';
  for(const s of document.querySelectorAll('script[type="application/x-territory-script"]')){const el=document.createElement('script');el.textContent=s.textContent;s.replaceWith(el);}
- }catch(e){loading.remove();document.body.inert=false;syncStyle.remove();box.style.removeProperty('display');box.hidden=false;box.textContent='共有データを開けません：'+e.message;box.style.background='#982f36';const b=document.createElement('button');b.textContent='再読み込み';b.onclick=()=>location.reload();box.append(b);const panel=document.getElementById('listMain');if(panel&&!panel.hidden){panel.inert=false;const table=panel.querySelector('.scroll');if(table)table.inert=true;const sort=panel.querySelector('#sort');if(sort)sort.inert=true;const search=panel.querySelector('#search');if(search)search.disabled=true;const note=document.getElementById('v23-refresh');if(note)note.textContent='保存済み一覧（通信失敗・操作不可）';}}
+ }catch(e){loading.remove();document.body.inert=false;syncStyle.remove();box.style.removeProperty('display');box.hidden=false;box.textContent='共有データを開けません：'+e.message;box.style.background='#982f36';const b=document.createElement('button');b.textContent=e.code==='APPROVAL_REQUIRED'?'承認状況を確認する':'再読み込み';b.onclick=()=>{b.disabled=true;location.reload()};box.append(b);if(e.code==='APPROVAL_REQUIRED'){box.style.cssText='position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;background:#eae2d4;color:#432c23;';box.textContent=e.message.replace(/^login：/,'');box.append(b);}const panel=document.getElementById('listMain');if(panel&&!panel.hidden){panel.inert=false;const table=panel.querySelector('.scroll');if(table)table.inert=true;const sort=panel.querySelector('#sort');if(sort)sort.inert=true;const search=panel.querySelector('#search');if(search)search.disabled=true;const note=document.getElementById('v23-refresh');if(note)note.textContent='保存済み一覧（通信失敗・操作不可）';}}
 })();
