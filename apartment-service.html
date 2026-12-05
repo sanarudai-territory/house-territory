@@ -109,7 +109,7 @@ function start() {
    if (event.pointerType === 'mouse' && members[0].trim()) warmTownIndex(key);
   });
  }
- btn('‹ メニューに戻る', () => { window.location.href = 'territories-v32.html'; }, app, 'menu-return');
+ btn('‹ メニューに戻る', () => { window.location.href = reservationAccountName() ? 'territories-v32.html' : 'territories.html'; }, app, 'menu-return');
  try { warmTownIndex(localStorage.getItem(lastRegionKey)); } catch (error) {}
 }
 
