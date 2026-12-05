@@ -31,7 +31,8 @@ body{background:var(--bg);color:var(--theme)}header,.primary{background:var(--th
 .publisher-card .publisher-divider{height:1px;background:#9bb4ce;margin:16px 0}
 .publisher-card .publisher-add{background:#fff;color:#101d36;border-color:#adbed2;font-weight:700;margin-top:8px}
 .visit-result-choices .visit-result{color:#fff;border:1px solid transparent;border-radius:10px;min-height:48px;font-weight:700}.visit-result-choices .visit-result.selected{outline:3px solid var(--theme);outline-offset:2px;box-shadow:inset 0 0 0 2px #fff}.visit-result-choices .visit-result:focus-visible{outline:3px solid var(--theme);outline-offset:2px}
-.building-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.building-heading .building-name{min-width:0;flex:1;overflow-wrap:anywhere}.building-heading .building-reservation{flex:0 0 auto;width:auto;min-width:98px;min-height:40px;margin:0;padding:8px 12px;background:#101d36;border:1px solid #101d36;color:#fff;font-weight:700;white-space:nowrap;font-size:14px}.building-heading .building-reservation.is-reserved{background:#a52530;border-color:#a52530;color:#fff}.building-heading .reservation-control{display:flex;flex-direction:column;align-items:center;flex:0 1 auto;max-width:44%;min-width:98px;gap:4px}.reservation-account{color:var(--theme);font-size:12px;text-align:center;overflow-wrap:anywhere;line-height:1.3}.reservation-account[hidden]{display:none}.building-reservation:focus-visible{outline:3px solid var(--theme);outline-offset:2px}
+.building-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.building-heading .building-name{min-width:0;flex:1;overflow-wrap:anywhere}.building-heading .building-reservation{flex:0 0 auto;width:116px;min-width:116px;height:46px;min-height:46px;margin:0;padding:8px 12px;background:#101d36;border:1px solid #101d36;color:#fff;font-weight:700;white-space:nowrap;font-size:14px}.building-heading .building-reservation.is-reserved{background:#a52530;border-color:#a52530;color:#fff}.building-heading .reservation-control{display:flex;flex-direction:column;align-items:center;flex:0 1 auto;max-width:44%;min-width:116px;gap:4px}.reservation-account{color:var(--theme);font-size:12px;text-align:center;overflow-wrap:anywhere;line-height:1.3}.reservation-account[hidden]{display:none}.building-reservation:focus-visible{outline:3px solid var(--theme);outline-offset:2px}
+.manager-row{display:flex;align-items:flex-start;gap:10px;margin:12px 0 8px}.manager-row .manager-button{flex:0 0 auto;width:auto;min-height:36px;margin:0;padding:6px 10px;border:1px solid var(--theme);border-radius:0;font-size:14px;font-weight:600;background:#fff;color:var(--theme)}.manager-row .manager-info{min-width:0;flex:1;align-self:center;margin:0;font-size:14px;line-height:1.5}.building-address{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0}.building-address p{margin:0;flex:1;min-width:0;overflow-wrap:anywhere}.building-address a{margin-left:auto;font-size:14px;white-space:nowrap}.manager-editor{margin:8px 0 12px}.manager-editor button.primary{background:#10392c;color:#fff}.manager-editor .building-notice-actions button{flex:1}
 </style></head><body><header><h1>佐鳴台会衆</h1><h2>ワンルーム＆オートロック</h2></header><main id="app"></main><script>
 const app=document.getElementById('app'), statuses=['完了','未完','空室','手紙','ビラ投函'], colors=['#c2ddf4','#fff0c2','#dce0e5','#d5e6fa','#e8def5'];let members=['','','',''],region='',buildings=[],town='',building=null,detail=null,record=null,chosen='',zoom=1,seq=0,busy=false;
 let commonMap=null;
@@ -134,7 +135,7 @@ function openRegion(key) {
 }
 let nearbyBack=false;
 function towns(){page('',start);el('p','奉仕者：'+members.map(n=>n.trim()).filter(Boolean).join('、'),'muted');const c=card();btn('◎ 現在地から探す',()=>locate(c),c,'primary');el('p','位置情報は検索時だけ使用します。','muted',c);const out=el('div',undefined,'',c);out.id='nearby';const search=field('input',app,'','町名を検索');el('h3','町名一覧');const list=el('div');function render(){list.replaceChildren();buildings.filter(b=>normalize(b.town).includes(normalize(search.value))).forEach(b=>btn(b.town+'　'+b.count+'件　›',()=>openTown(b.town),list,'town'));if(!list.children.length)el('p','該当なし','muted',list)}search.oninput=render;render()}
-function locate(c){const out=c.querySelector('#nearby');out.replaceChildren();el('p','現在地を取得中…','muted',out);if(!navigator.geolocation){out.textContent='位置情報を利用できません。下の町名一覧を使ってください。';return;}navigator.geolocation.getCurrentPosition(pos=>{if(!out.isConnected)return;out.textContent='近くの物件を検索中… 初回は時間がかかります。';call('getNearby',[region,pos.coords.latitude,pos.coords.longitude],d=>{if(!out.isConnected)return;out.replaceChildren();el('h3','近くのおすすめ','',out);if(d.missing)el('p',d.missing+'件は住所位置を確認できず対象外です。','muted',out);if(!d.items.length)el('p','おすすめ対象がありません。','muted',out);d.items.forEach(b=>{const x=card(out);buildingHeading(x,b,region);el('p',b.address+'　約'+b.distance+'m（直線距離）','muted',x);el('p','残り '+b.remaining+' / '+b.total+'戸','',x);const bar=el('div',undefined,'bar',x);el('span',undefined,'',bar).style.width=b.percent+'%';btn('部屋番号を開く ›',()=>{building=b;nearbyBack=true;loadRooms()},x,'primary open-room-button');const a=el('a','Googleマップで確認','',x);a.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('浜松市 '+b.address);a.target='_blank';a.rel='noopener'});refreshReservationBadges()},e=>{if(out.isConnected)out.textContent='検索できませんでした：'+(e.message||e)});},e=>{if(out.isConnected)out.textContent='位置情報を取得できません。ブラウザの許可を確認するか、町名一覧を使ってください。';},{enableHighAccuracy:false,timeout:15000,maximumAge:30000})}
+function locate(c){const out=c.querySelector('#nearby');out.replaceChildren();el('p','現在地を取得中…','muted',out);if(!navigator.geolocation){out.textContent='位置情報を利用できません。下の町名一覧を使ってください。';return;}navigator.geolocation.getCurrentPosition(pos=>{if(!out.isConnected)return;out.textContent='近くの物件を検索中… 初回は時間がかかります。';call('getNearby',[region,pos.coords.latitude,pos.coords.longitude],d=>{if(!out.isConnected)return;out.replaceChildren();el('h3','近くのおすすめ','',out);if(d.missing)el('p',d.missing+'件は住所位置を確認できず対象外です。','muted',out);if(!d.items.length)el('p','おすすめ対象がありません。','muted',out);d.items.forEach(b=>{const x=card(out);buildingHeading(x,b,region);if(region==='auto')renderManager(x,b,region);renderBuildingAddress(x,b,'　約'+b.distance+'m（直線距離）');el('p','残り '+b.remaining+' / '+b.total+'戸','',x);const bar=el('div',undefined,'bar',x);el('span',undefined,'',bar).style.width=b.percent+'%';btn('部屋番号を開く ›',()=>{building=b;nearbyBack=true;loadRooms()},x,'primary open-room-button');});refreshReservationBadges()},e=>{if(out.isConnected)out.textContent='検索できませんでした：'+(e.message||e)});},e=>{if(out.isConnected)out.textContent='位置情報を取得できません。ブラウザの許可を確認するか、町名一覧を使ってください。';},{enableHighAccuracy:false,timeout:15000,maximumAge:30000})}
 // Display-only reservation indicator. Kept separately from visit records.
 const reservationPrefix='sanarudai:apartment-reservation:v1:';
 const reservationDuration=10*60*60*1000;
@@ -147,6 +148,83 @@ function buildingHeading(parent,b,regionKey){const row=el('div',undefined,'build
 window.addEventListener('storage',e=>{if(!e.key||e.key.startsWith(reservationPrefix))refreshReservationBadges()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReservationBadges()});
 let townPanel = null;
+
+
+const managerPrefix='[管理人情報:v1] ';
+function unpackBuildingNotice(raw){
+ const text=String(raw||'');
+ if(!text.startsWith(managerPrefix))return {manager:null,notice:text};
+ const nl=text.indexOf('\n'),head=nl<0?text:text.slice(0,nl);
+ try{const manager=JSON.parse(head.slice(managerPrefix.length));if(typeof manager==='string')return {manager,notice:nl<0?'':text.slice(nl+1)}}catch{}
+ return {manager:null,notice:text};
+}
+function packBuildingNotice(manager,notice){return manager===null?String(notice||''):managerPrefix+JSON.stringify(manager)+'\n'+String(notice||'')}
+function displayedManager(d){const p=unpackBuildingNotice(d.notice);return p.manager===null?String(d.manager||'').trim():p.manager}
+const managerQueue=[];let managerActive=0;
+function pumpManagerQueue(){while(managerActive<3&&managerQueue.length){const job=managerQueue.shift();if(!job.row.isConnected)continue;managerActive++;job.run().finally(()=>{managerActive--;pumpManagerQueue()})}}
+function renderManager(parent,b,regionKey,knownDetail=null){
+ const section=el('section',undefined,'manager-section',parent);
+ const row=el('div',undefined,'manager-row',section);
+ const button=btn('管理人',editManager,row,'manager-button');
+ button.setAttribute('aria-label','管理人情報を編集');
+ const value=el('p','読み込み中…','manager-info',row);
+ let data=knownDetail,loading=null;
+ function paint(){value.textContent=displayedManager(data)||'未登録'}
+ async function fetchDetail(force=false){
+  if(!force&&data)return data;
+  if(loading)return loading;
+  loading=request('getRooms',[regionKey,b.id]).then(d=>{data=d;paint();return d}).finally(()=>{loading=null});
+  return loading;
+ }
+ if(data)paint();
+ else{
+  if(typeof b.manager==='string'||typeof b.notice==='string')value.textContent=displayedManager(b)||'未登録';
+  managerQueue.push({row,run:()=>fetchDetail().catch(()=>{if(value.textContent==='読み込み中…')value.textContent='情報を取得できません'})});
+  pumpManagerQueue();
+ }
+ async function editManager(){
+  if(section.querySelector('form')||button.disabled)return;
+  button.disabled=true;
+  const oldValue=value.textContent;
+  value.textContent='読み込み中…';
+  try{await fetchDetail(true)}catch(e){value.textContent=oldValue;alert('管理人情報を取得できませんでした。'+(e.message||e));button.disabled=false;return}
+  button.disabled=false;
+  if(!section.isConnected)return;
+  const before=String(data.notice||''),parts=unpackBuildingNotice(before);
+  const form=el('form',undefined,'building-notice-card manager-editor',section);
+  const label=el('label','管理人情報の編集','',form);
+  const input=field('textarea',form,displayedManager(data),'管理人情報を入力');
+  label.append(input);input.maxLength=1000;
+  const actions=el('div',undefined,'building-notice-actions',form);
+  const cancel=btn('キャンセル',()=>form.remove(),actions);cancel.type='button';
+  const save=el('button','保存する','primary',actions);save.type='submit';
+  const status=el('p','','muted building-notice-status',form);status.setAttribute('role','status');
+  form.onsubmit=async ev=>{
+   ev.preventDefault();if(save.disabled)return;
+   const outgoing=packBuildingNotice(input.value.trim(),parts.notice);
+   if(outgoing.length>5000){status.textContent='連絡事項と管理人情報の合計が長すぎます。短くしてください。';return}
+   save.disabled=cancel.disabled=input.disabled=true;status.textContent='保存中…';
+   try{
+    const result=await request('saveBuildingNotice',[{region:regionKey,buildingId:b.id,before,notice:outgoing}]);
+    if(!result||typeof result.notice!=='string')throw Error('保存結果を確認できませんでした');
+    data.notice=result.notice;b.notice=result.notice;if(knownDetail)knownDetail.notice=result.notice;
+    paint();form.remove();
+   }catch(e){save.disabled=cancel.disabled=input.disabled=false;status.textContent=e.message||String(e)}
+  };
+  input.focus();
+ }
+ return section;
+}
+function renderBuildingAddress(parent,b,extra=''){
+ const row=el('div',undefined,'building-address',parent);
+ el('p',String(b.address||'')+extra,'muted',row);
+ if(b.address?.trim()){
+  const map=el('a','Googleマップで開く','',row);
+  map.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('浜松市 '+b.address.trim());
+  map.target='_blank';map.rel='noopener';
+ }
+ return row;
+}
 
 function openTown(name) {
  nearbyBack = false;
@@ -204,6 +282,7 @@ function buildingList() {
    if (!normalize(b.name + b.address).includes(query)) continue;
    const c = card(list);
    buildingHeading(c,b,region);
+   if(region==='auto')renderManager(c,b,region);
    if (!b.open) {
     const label = el('p', 'NO ENTRY', '', c);
     label.style.color = '#b91c1c';
@@ -211,19 +290,7 @@ function buildingList() {
     c.style.opacity = '0.75';
     continue;
    }
-   if (region === 'auto') {
-    const label = el('small', 'OPEN', '', c);
-    label.style.color = '#15803d';
-    label.style.display = 'block';
-   }
-   el('p', b.address, 'muted', c);
-   if (b.address?.trim()) {
- const map = el('a', 'Googleマップで開く', '', c);
- map.href = 'https://www.google.com/maps/search/?api=1&query='
-  + encodeURIComponent('浜松市 ' + b.address.trim());
- map.target = '_blank';
- map.rel = 'noopener';
-}
+   renderBuildingAddress(c,b);
    indicators.set(b.id, el('div', undefined, '', c));
    btn('部屋番号を開く　›', () => { building = b; loadRooms(); }, c, 'primary open-room-button');
   }
@@ -260,7 +327,7 @@ function renderBuildingNotice(buildingDetail) {
 
  function show() {
   section.replaceChildren();
-  const notice = buildingDetail.notice || '';
+  const notice = unpackBuildingNotice(buildingDetail.notice).notice;
   if (!notice) {
    btn('＋ 連絡事項を追記', editNotice, section);
    return;
@@ -278,7 +345,7 @@ function renderBuildingNotice(buildingDetail) {
   const form = el('form', undefined, 'building-notice-card', section);
   const label = el('label', title, '', form);
   label.htmlFor = 'building-notice-text';
-  const input = field('textarea', form, before);
+  const input = field('textarea', form, unpackBuildingNotice(before).notice);
   input.id = label.htmlFor;
   input.maxLength = 5000;
   const actions = el('div', undefined, 'building-notice-actions', form);
@@ -295,7 +362,7 @@ function renderBuildingNotice(buildingDetail) {
    status.textContent = '保存中…';
    try {
     const result = await request('saveBuildingNotice', [{
-     region, buildingId: buildingDetail.id, before, notice: input.value
+     region, buildingId: buildingDetail.id, before, notice: packBuildingNotice(unpackBuildingNotice(before).manager,input.value)
     }]);
     buildingDetail.notice = result.notice;
     if (section.isConnected) show();
@@ -312,8 +379,8 @@ function renderBuildingNotice(buildingDetail) {
 
 function rooms(){
  page(detail.name || building.name, () => nearbyBack ? towns() : buildingList());
- const manager = detail.manager?.trim();
- if (manager) el('p', '管理人：' + manager, 'manager-info');
+ if(region==='auto')renderManager(app,building,region,detail);
+ else{const manager=detail.manager?.trim();if(manager)el('p','管理人：'+manager,'manager-info')}
  renderBuildingNotice(detail);
  el('p', detail.address, 'muted');
  el('p', '全' + detail.rooms.length + '戸　残り ' + countUnvisited(detail.rooms) + '戸');
