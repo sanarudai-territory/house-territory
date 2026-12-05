@@ -2,7 +2,7 @@
   "id": "./admin.html?v=7",
   "name": "区域管理",
   "short_name": "区域管理",
-  "start_url": "./admin-v32.html",
+  "start_url": "./admin.html?v=79",
   "scope": "./",
   "display": "standalone",
   "background_color": "#eae2d4",
