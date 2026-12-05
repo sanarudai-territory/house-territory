@@ -206,7 +206,7 @@ function eq(a,b){if(a===b)return true;if(a===null||b===null||typeof a!=='object'
  window.territorySaveDone=()=>flush();let refreshingUsage=false;async function refreshUsage(){if(refreshingUsage||!navigator.onLine||outbox['territory-usage-v1'])return;refreshingUsage=true;try{const d=await api('getSharedRecords');const v=d.records['territory-usage-v1'];if(v&&!outbox['territory-usage-v1']){versions['territory-usage-v1']=v.version;updatePrepared('territory-usage-v1',v);if(rawGet.call(localStorage,'territory-usage-v1')!==v.value){rawSet.call(localStorage,'territory-usage-v1',v.value);window.dispatchEvent(new Event('storage'));}}}catch(e){console.warn('予約同期失敗',e)}finally{refreshingUsage=false}}if(listOnly){window.addEventListener('focus',refreshUsage);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshUsage()});setInterval(refreshUsage,15000);}window.addEventListener('online',flush);window.addEventListener('offline',()=>{box.hidden=false;box.textContent='';});window.addEventListener('focus',()=>{if(navigator.onLine&&Object.keys(outbox).length)flush();});if(Object.keys(outbox).length&&navigator.onLine)flush();setInterval(()=>{if(navigator.onLine&&Object.keys(outbox).length)flush();},60000);
 
 
- const shellName='territory-shell-v51';
+ const shellName='territory-shell-v53';
  const shellResources=['index.html','territories-v32.html','territories-list-v32.html?view=personal','territories-list-v32.html?view=active','shared-sync.js?v=67','google-auth-v33.js?v=64','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js','https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js','https://cdn.jsdelivr.net/npm/osmtogeojson@3.0.0-beta.5/osmtogeojson.js'];
  const absolute=u=>new URL(u,location.href).href;const areaShells=id=>[...shellResources,'index.html?area='+encodeURIComponent(id)+'&from=personal','index.html?area='+encodeURIComponent(id)+'&from=territories'];
  function tilesFor(boundary){
@@ -264,7 +264,7 @@ function eq(a,b){if(a===b)return true;if(a===null||b===null||typeof a!=='object'
    if(!a)throw Error('区域の地図データを取得できませんでした。再試行してください');
    if(!Array.isArray(a.buildings))throw Error('この区域の建物データが取得できませんでした。再試行してください');
    const shell=await caches.open(shellName);
-   for(const u of areaShells(id)){const url=absolute(u);if(new URL(url).origin===location.origin||!await shell.match(url)){const res=await fetch(url,{cache:'reload'});if(!res.ok)throw Error('アプリの保存に失敗しました');await shell.put(url,res);}}
+   for(const u of areaShells(id)){const url=absolute(u);if(new URL(url).origin===location.origin||!await shell.match(url)){const res=await fetch(url,{cache:'no-store'});if(!res.ok)throw Error('アプリの保存に失敗しました');await shell.put(url,res);}}
    const tiles=await caches.open('territory-gsi-pale-v1'),urls=tilesFor(a.boundary);
    for(let i=0;i<urls.length;i+=3){await Promise.all(urls.slice(i,i+3).map(async u=>{if(!await tiles.match(u)){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),15000);try{const res=await fetch(u,{mode:'cors',signal:controller.signal});if(!res.ok)throw Error('地図の保存に失敗しました');await tiles.put(u,res);}finally{clearTimeout(timer)}}}));}
    const pref=String(id)==='1'?'hirosawa':'territory-'+id;
