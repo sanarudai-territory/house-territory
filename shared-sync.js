@@ -13,7 +13,7 @@
  const authError=d=>!d?.ok&&/Googleログイン|Google認証|ログインが必要|認証の有効期限|認証期限|トークン.*(?:期限|無効)|(?:expired|invalid).*token/i.test(String(d?.error||''));
  async function request(action,extra={},token){
  const readOnly=['login','getSharedAreas','getSharedRecords','getFastAreas','getFastRecords','getRespectPoints','getMapPoints'].includes(action);
- const body=JSON.stringify({action,...extra,idToken:token});
+ const body=JSON.stringify({action,...extra,appRole:(new URLSearchParams(location.search).get('mode')==='admin'||['manage','publish','admin'].includes(new URLSearchParams(location.search).get('from'))?'admin':'member'),idToken:token});
  function validate(d){
  if(!d||typeof d!=='object')throw Error('サーバー応答が空です');
  if(!d.ok)return;
