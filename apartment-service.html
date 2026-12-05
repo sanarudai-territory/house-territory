@@ -19,7 +19,17 @@ body{background:var(--bg);color:var(--theme)}header,.primary{background:var(--th
 .building-notice-status:empty{display:none}
 .building-notice-status{margin:8px 0 0}
 .building-name{display:block;font-size:1.15em;line-height:1.4;overflow-wrap:anywhere}
-.menu-return{margin-top:16px;background:white;padding:15px;font-weight:600}
+.menu-return{margin-top:16px;background:#000;color:#fff;border-color:#000;padding:15px;font-weight:600}
+.publisher-card{background:#cdddee;border-color:#9bb4ce;color:#101d36;padding:18px}
+.publisher-card h3{font-size:21px;line-height:1.4;margin:0 0 18px;color:#101d36}
+.publisher-card .publisher-label{display:block;font-weight:700;margin:0 0 7px;line-height:1.5;color:#101d36}
+.publisher-card input{background:#fff;border-color:#adbed2;color:#101d36;font-size:16px}
+.publisher-card input::placeholder{color:#65758a;opacity:1}
+.publisher-card input:read-only{background:#edf3fa;color:#101d36;font-weight:700;border-color:#aabed5;padding-left:42px}
+.publisher-card .publisher-self{position:relative}
+.publisher-card .publisher-check{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#315d96;font-weight:700;pointer-events:none}
+.publisher-card .publisher-divider{height:1px;background:#9bb4ce;margin:16px 0}
+.publisher-card .publisher-add{background:#fff;color:#101d36;border-color:#adbed2;font-weight:700;margin-top:8px}
 .visit-result-choices .visit-result{color:#fff;border:1px solid transparent;border-radius:10px;min-height:48px;font-weight:700}.visit-result-choices .visit-result.selected{outline:3px solid var(--theme);outline-offset:2px;box-shadow:inset 0 0 0 2px #fff}.visit-result-choices .visit-result:focus-visible{outline:3px solid var(--theme);outline-offset:2px}
 .building-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.building-heading .building-name{min-width:0;flex:1;overflow-wrap:anywhere}.building-heading .building-reservation{flex:0 0 auto;width:auto;min-width:98px;min-height:40px;margin:0;padding:8px 12px;background:#101d36;border:1px solid #101d36;color:#fff;font-weight:700;white-space:nowrap;font-size:14px}.building-heading .building-reservation.is-reserved{background:#a52530;border-color:#a52530;color:#fff}.building-heading .reservation-control{display:flex;flex-direction:column;align-items:center;flex:0 1 auto;max-width:44%;min-width:98px;gap:4px}.reservation-account{color:var(--theme);font-size:12px;text-align:center;overflow-wrap:anywhere;line-height:1.3}.reservation-account[hidden]{display:none}.building-reservation:focus-visible{outline:3px solid var(--theme);outline-offset:2px}
 </style></head><body><header><h1>佐鳴台会衆</h1><h2>ワンルーム＆オートロック</h2></header><main id="app"></main><script>
@@ -72,13 +82,26 @@ function start() {
  document.querySelector('header h2').textContent = 'ワンルーム＆オートロック';
  page();
  const c = card();
- el('h3', '奉仕者名', '', c);
- el('p', '一緒に奉仕する方の名前を入力してください。', 'muted', c);
- members.forEach((name, index) => {
-  const input = field('input', c, name, '奉仕者 ' + (index + 1) + (index === 0 ? '（必須）' : ''));
-  input.oninput = () => { members[index] = input.value; };
+ c.classList.add('publisher-card');
+ el('h3', '今日の奉仕者名', '', c);
+ const account = reservationAccountName();
+ if(account) members[0] = account;
+ const selfLabel=el('label',account?'本人（ログイン名）':'本人（必須）','publisher-label',c);
+ selfLabel.htmlFor='publisher-self';
+ const selfRow=el('div',undefined,'publisher-self',c);
+ const selfInput=field('input',selfRow,members[0],'奉仕者 1（必須）');
+ selfInput.id='publisher-self';
+ selfInput.readOnly=!!account;
+ selfInput.oninput=()=>{members[0]=selfInput.value};
+ if(account){const check=el('span','✓','publisher-check',selfRow);check.setAttribute('aria-hidden','true')}
+ el('div',undefined,'publisher-divider',c);
+ el('p','一緒に奉仕する方（任意）','publisher-label',c);
+ members.slice(1).forEach((name,index)=>{
+  const input=field('input',c,name,'奉仕者 '+(index+2));
+  input.setAttribute('aria-label','奉仕者 '+(index+2));
+  input.oninput=()=>{members[index+1]=input.value};
  });
- btn('＋ 奉仕者を追加', () => { members.push(''); start(); }, c);
+ btn('＋ 奉仕者を追加',()=>{members.push('');start();const inputs=app.querySelectorAll('.publisher-card input');inputs[inputs.length-1]?.focus()},c,'publisher-add');
  el('h3', '区域を選択');
  for (const key of ['room', 'auto']) {
   const select = btn(key === 'room' ? 'ワンルーム区域　›' : 'オートロック区域　›', () => openRegion(key), app, 'primary region-' + key);
