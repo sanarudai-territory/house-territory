@@ -1,4 +1,4 @@
-const CACHE='territory-shell-v51';
+const CACHE='territory-shell-v52';
 const shell=['apartment-v32.html','manifest.webmanifest','admin.webmanifest','admin-icon-192.png','admin-icon-512.png','icon-192.png','icon-512.png','territories.html','territories-list-v32.html','territories-v32.html','admin-v32.html','index.html','viewer.html','admin.html','admin.html?v=7','manage.html','publish.html','data.html','manage-map.html','create.html','shared-sync.js?v=67','google-auth-v33.js?v=64','password-dialog.js?v=1','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js','https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js','https://cdn.jsdelivr.net/npm/osmtogeojson@3.0.0-beta.5/osmtogeojson.js','https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await Promise.allSettled(shell.map(u=>c.add(new Request(u,{cache:"reload"}))));await self.skipWaiting();})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const key of await caches.keys()){if(key.startsWith("territory-shell-")&&key!==CACHE)await caches.delete(key);}await self.clients.claim();})()));
@@ -6,6 +6,8 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const key of awai
 self.addEventListener('fetch',e=>{
  const r=e.request,u=new URL(r.url);
  if(r.method!=='GET'||!(u.origin===location.origin||['unpkg.com','cdn.jsdelivr.net'].includes(u.hostname)))return;
+ // Admin pages require a live connection; never serve an obsolete authentication screen.
+ if(u.origin===location.origin&&/\/(?:admin(?:-v\d+)?|manage|manage-map|publish|data|create)\.html$/.test(u.pathname)){e.respondWith(fetch(r,{cache:'no-store'}).catch(()=>new Response('管理画面を開くにはインターネット接続が必要です。',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})));return;}
  e.respondWith((async()=>{
   try{
    const res=await fetch(r,u.origin===location.origin?{cache:'reload'}:undefined);
