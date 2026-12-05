@@ -68,7 +68,7 @@ body.authorized{height:100vh;height:100dvh;overflow:hidden}
    const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'login',idToken:token})});
    if(!response.ok)throw Error('認証サーバーに接続できません。');
    const data=await response.json();
-   if(!data.ok||!data.user?.id)throw Error('登録されたGoogleアカウントでログインしてください。');
+   if(!data.ok||!data.user?.id){const err=Error(data.error||'登録されたGoogleアカウントでログインしてください。');err.code=data.code;throw err;}
    userId=data.user.id;
    const name=data.user.name||data.user.email||'';
    const previous=localStorage.getItem('territory-verified-user-v1');
@@ -78,7 +78,7 @@ body.authorized{height:100vh;height:100dvh;overflow:hidden}
    $('accountName').textContent=name;
    ready=true;login.hidden=true;$('accountBar').hidden=false;document.body.classList.add('authorized');
    frame.src='apartment-service.html?v=13';
-  }catch(e){hideApp();auth?.invalidate();notice.textContent=e.message||'ログインできませんでした。';$('retry').hidden=false;}finally{busy=false;}
+  }catch(e){hideApp();if(e.code!=='APPROVAL_REQUIRED')auth?.invalidate();notice.textContent=e.message||'ログインできませんでした。';$('retry').textContent=e.code==='APPROVAL_REQUIRED'?'承認状況を確認する':'再読み込み';$('retry').hidden=false;}finally{busy=false;}
  }
  start();
 })();
