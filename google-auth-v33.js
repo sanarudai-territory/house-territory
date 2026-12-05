@@ -4,7 +4,13 @@
   let credential = '', expires = 0, pending;
   try { const saved=JSON.parse(localStorage.getItem('territory-google-v33')||'null'); if(saved && saved.expires>Date.now()){credential=saved.credential;expires=saved.expires;} } catch {}
   function clear() { credential = ''; expires = 0; sessionStorage.removeItem('territory-google-v33'); localStorage.removeItem('territory-google-v33'); localStorage.setItem('territory-google-signed-out','1'); window.google?.accounts?.id?.disableAutoSelect(); }
-  function token() { return Date.now() < expires ? credential : ''; }
+  function expiryOf(value) {
+    try {const part=value.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');const exp=Number(JSON.parse(atob(part.padEnd(Math.ceil(part.length/4)*4,'='))).exp)*1000;return Number.isFinite(exp)&&exp>0?exp-30000:0;}catch{return 0;}
+  }
+  function token() { return Date.now() < Math.min(expires,expiryOf(credential)) ? credential : ''; }
+  // Invalidate a rejected credential without signing out or deleting offline records.
+  function invalidate() {credential='';expires=0;try{localStorage.removeItem('territory-google-v33');sessionStorage.removeItem('territory-google-v33');}catch{}}
+
   function signIn(container) {
     if (token()) return Promise.resolve(token());
     if (pending) return pending;
@@ -14,7 +20,7 @@
           google.accounts.id.initialize({client_id:clientId, auto_select:localStorage.getItem('territory-google-signed-out')!=='1', callback: response => {
             if (!response.credential) { reject(new Error('Google login failed')); return; }
             localStorage.removeItem('territory-google-signed-out'); credential = response.credential;
-            expires = Date.now() + 50 * 60 * 1000;
+            expires = Math.min(Date.now() + 50 * 60 * 1000, expiryOf(credential));
             try {localStorage.setItem('territory-google-v33',JSON.stringify({credential,expires}));} catch {}
             resolve(credential);
           }});
@@ -31,5 +37,5 @@
     }).finally(()=>{pending=undefined;});
     return pending;
   }
-  window.TerritoryGoogleAuth = {signIn,token,clear};
+  window.TerritoryGoogleAuth = {signIn,token,clear,invalidate};
 })();
