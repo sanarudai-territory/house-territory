@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101d36">
+<title>佐鳴台会衆｜ワンルーム＆オートロック専用</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;min-height:100%;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;color:#101d36;background:#ebf0f5}
+body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+#login{width:min(100%,560px);margin:auto;padding:32px 20px;text-align:center}
+#login h1{font-size:26px;margin:0 0 8px}
+#login h2{font-size:20px;font-weight:600;margin:0 0 26px}
+.login-card{background:white;border:1px solid #c4d3e4;border-radius:16px;padding:24px 14px;display:grid;justify-items:center;gap:16px}
+#notice{font-size:15px;line-height:1.6;margin:0;overflow-wrap:anywhere}
+button{font:inherit;cursor:pointer;border:1px solid #aebed0;background:white;color:#101d36;border-radius:8px;padding:10px 14px;min-height:44px;font-weight:600}
+#accountBar{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#101d36;color:white;padding:8px 14px;padding-top:max(8px,env(safe-area-inset-top))}
+#accountName{font-size:14px;overflow-wrap:anywhere;min-width:0}#logout{font-size:13px;flex:none;background:transparent;color:white;border:1px solid #a6b9d1;min-height:38px}
+#appFrame{border:0;width:100%;flex:1;min-height:0;background:#ebf0f5}
+body.authorized{height:100vh;height:100dvh;overflow:hidden}
+</style>
+</head>
+<body>
+<main id="login">
+<h1>佐鳴台会衆</h1><h2>ワンルーム＆オートロック区域</h2>
+<section class="login-card"><p id="notice" role="status">Googleアカウントでログインしてください。</p><div id="googleButton"></div><button type="button" id="retry" hidden>もう一度試す</button></section>
+</main>
+<nav id="accountBar" hidden><span id="accountName"></span><button type="button" id="logout">ログアウト</button></nav>
+<iframe id="appFrame" title="ワンルーム＆オートロック区域" allow="geolocation 'self'" hidden></iframe>
+<script src="google-auth-v33.js?v=64"></script>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);
+ const auth=window.TerritoryGoogleAuth;
+ const frame=$('appFrame'), login=$('login'), notice=$('notice'), box=$('googleButton');
+ const endpoint='https://script.google.com/macros/s/AKfycbx3KW68wYHb-XN35C5Gz16k_IpXgDi-7RBEoEip3lQSBav0bpHHFxnIBDtACZ0fJJpU/exec';
+ let ready=false, busy=false, userId='';
+ function hideApp(){
+  ready=false;frame.hidden=true;frame.removeAttribute('src');$('accountBar').hidden=true;document.body.classList.remove('authorized');login.hidden=false;
+ }
+ function logout(){
+  hideApp();
+  try{auth.clear();sessionStorage.removeItem('territory-member-display-v1');localStorage.removeItem('territory-verified-user-v1');}catch{}
+  location.reload();
+ }
+ $('logout').onclick=logout;
+ $('retry').onclick=()=>location.reload();
+ frame.addEventListener('load',()=>{
+  if(!ready)return;
+  try{
+   const doc=frame.contentDocument, loc=frame.contentWindow.location;
+   if(!doc||loc.pathname.endsWith('/apartment-service.html')===false){if(loc.href!=='about:blank')frame.src='apartment-service.html?v=10';return;}
+   const style=doc.createElement('style');
+   style.textContent=`.menu-return{display:none!important}input[placeholder="町名を検索"]{padding-left:42px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m16 16 5 5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:13px center;background-size:20px 20px}.building-name{font-size:1.32em!important;line-height:1.4}#app:has(>.legend):has(>.grid)>h3:first-of-type{font-size:1.4rem;line-height:1.4;overflow-wrap:anywhere}`;
+   doc.head.append(style);
+   doc.addEventListener('click',e=>{if(e.target.closest('.menu-return')){e.preventDefault();e.stopImmediatePropagation()}},true);
+   frame.hidden=false;
+  }catch{hideApp();notice.textContent='画面を開けませんでした。もう一度お試しください。';$('retry').hidden=false;}
+ });
+ window.addEventListener('storage',e=>{if(ready&&((e.key==='territory-google-signed-out'&&e.newValue)||(e.key==='territory-verified-user-v1'&&e.newValue!==userId))){hideApp();notice.textContent='ログイン状態が変わりました。再ログインしてください。';$('retry').hidden=false;}});
+ async function start(){
+  if(busy)return;busy=true;
+  try{
+   if(!navigator.onLine)throw Error('オンラインでGoogleログインしてください。');
+   if(!auth)throw Error('Googleログインを読み込めません。');
+   const token=await auth.signIn(box);
+   notice.textContent='アカウントを確認しています…';
+   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'login',idToken:token})});
+   if(!response.ok)throw Error('認証サーバーに接続できません。');
+   const data=await response.json();
+   if(!data.ok||!data.user?.id)throw Error('登録されたGoogleアカウントでログインしてください。');
+   userId=data.user.id;
+   const name=data.user.name||data.user.email||'';
+   const previous=localStorage.getItem('territory-verified-user-v1');
+   if(previous!==userId)localStorage.removeItem('territory-offline-profile-v1');
+   localStorage.setItem('territory-verified-user-v1',userId);
+   sessionStorage.setItem('territory-member-display-v1',JSON.stringify({id:userId,name}));
+   $('accountName').textContent=name;
+   ready=true;login.hidden=true;$('accountBar').hidden=false;document.body.classList.add('authorized');
+   frame.src='apartment-service.html?v=10';
+  }catch(e){hideApp();auth?.invalidate();notice.textContent=e.message||'ログインできませんでした。';$('retry').hidden=false;}finally{busy=false;}
+ }
+ start();
+})();
+</script>
+</body>
+</html>
