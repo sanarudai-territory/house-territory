@@ -47,7 +47,7 @@
     const token=await auth.signIn(sign);
     const verified=await request('login',{},token);
     if(!verified?.ok||!verified.user?.id){auth.invalidate();throw Error(verified?.error||'Google認証を更新できませんでした');}
-    if(expected&&verified.user.id!==expected){auth.invalidate();throw Error('元のGoogleアカウントでログインしてください。未送信記録は保持されています');}
+    if(expected&&verified.user.id!==expected){auth.invalidate();throw Error('元のGoogleアカウントでログインしてください。端末の記録は保持されています');}
     return token;
    }finally{panel.remove();document.body.inert=wasInert;}
   })().finally(()=>{renewing=undefined;});
@@ -93,7 +93,7 @@
  const outboxKey='territory-v33-production-outbox:'+login.user.id;
  const outbox=readJson(outboxKey,{});const saveOutbox=()=>rawSet.call(localStorage,outboxKey,JSON.stringify(outbox));
  function updatePrepared(k,v){if(validProfile(profile)&&profile.records[k]){profile.records[k]=v;try{rawSet.call(localStorage,profileKey,JSON.stringify(profile))}catch(e){console.warn('オフライン記録更新失敗',e)}}}
- if(!offline&&validProfile(profile)){for(const k of Object.keys(profile.records)){if(data.records[k]&&!outbox[k])updatePrepared(k,data.records[k]);}}
+ if(!offline&&validProfile(profile)){for(const k of Object.keys(profile.records)){if(data.records[k]&&(!outbox[k]||k==='territory-usage-v1'))updatePrepared(k,data.records[k]);}}
 
  window.territoryAuthenticatedLogin=login;
  window.territoryAuthenticatedApi=api;
@@ -101,7 +101,15 @@
  if(offline&&listOnly)window.territoryListAreas=areas.areas; if(offline&&mapOnly){const a=readJson('territory-offline-area:'+areaId,null);if(!a||!Array.isArray(a.buildings))throw Error('保存された地図データがありません');areas={...areas,areas:[a]};window.territoryMapArea=a;}
  if(!data.records['territory-usage-v1']&&!outbox['territory-usage-v1'])rawSet.call(localStorage,'territory-usage-v1','{}');step(90,'区域データを整理しています…');const local={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(allowed(k))local[k]=rawGet.call(localStorage,k);}
  if(!data?.records||typeof data.records!=='object'||Array.isArray(data.records))throw Error('共有記録を取得できませんでした');
- for(const [k,v] of Object.entries(data.records)){if(!recordKeys.includes(k))continue;if(outbox[k]){rawSet.call(localStorage,k,outbox[k].value);continue;}versions[k]=v.version;if(local[k]===v.value)continue;if(local[k]!=null)rawSet.call(localStorage,'shared-backup:'+k,local[k]);rawSet.call(localStorage,k,v.value);}
+ for(const [k,v] of Object.entries(data.records)){if(!recordKeys.includes(k))continue;if(outbox[k]){
+ if(k==='territory-usage-v1'){
+  versions[k]=v.version;
+  const server=JSON.parse(v.value||'{}'),shown=JSON.parse(outbox[k].value||'{}');
+  for(const id of Object.keys(shown))if(isStaleAssignment(shown[id],server[id]))shown[id]=server[id];
+  rawSet.call(localStorage,k,JSON.stringify(shown));
+ }else rawSet.call(localStorage,k,outbox[k].value);
+ continue;
+}versions[k]=v.version;if(local[k]===v.value)continue;if(local[k]!=null)rawSet.call(localStorage,'shared-backup:'+k,local[k]);rawSet.call(localStorage,k,v.value);}
  for(const [k,value] of Object.entries({})){if(!listOnly&&new URLSearchParams(location.search).get('readonly')!=='1'&&!offline&&!outbox[k]&&!versions[k]&&recordKeys.includes(k)){const d=await api('saveSharedRecords',{key:k,value,version:''});versions[k]=d.version;}}
  const area=new URLSearchParams(location.search).get('area')||'1';if(location.pathname.endsWith('/index.html')&&login.role!=='admin'&&areas.initialized&&!areas.areas.some(a=>a.id===area&&a.published!==false)){location.replace('territories-v32.html');return;}
  if(!offline)rawSet.call(localStorage,cacheKey,JSON.stringify({login,areas:mapOnly&&cached?.areas?cached.areas:{initialized:areas.initialized,areas:areas.areas.map(({buildings,...a})=>a)},versions}));
@@ -109,11 +117,22 @@
 function eq(a,b){if(a===b)return true;if(a===null||b===null||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const ak=Object.keys(a),bk=Object.keys(b);return ak.length===bk.length&&ak.every(k=>Object.prototype.hasOwnProperty.call(b,k)&&eq(a[k],b[k]));}
  const sameValue=(a,b)=>{try{return eq(JSON.parse(a),JSON.parse(b))}catch{return a===b}};
  function usageChangesConfirmed(base,desired,actual){try{if(sameValue(desired,actual))return true;if(base==null)return false;const B=JSON.parse(base),L=JSON.parse(desired),R=JSON.parse(actual);return [...new Set([...Object.keys(B),...Object.keys(L)])].every(id=>eq(B[id],L[id])||eq(L[id],R[id]));}catch{return false}}
- function merge(k,b,l,r){const B=JSON.parse(b),L=JSON.parse(l),R=JSON.parse(r);if(eq(B,R))return l;if(eq(B,L))return r;if(k.endsWith('-service-v1')&&[B,L,R].every(Array.isArray)){return JSON.stringify([...R,...L.filter(x=>!B.some(y=>eq(x,y))&&!R.some(y=>eq(x,y)))].slice(-6));}if([B,L,R].every(x=>x&&typeof x==='object'&&!Array.isArray(x))){const result={...R};for(const id of new Set([...Object.keys(B),...Object.keys(L)])){if(eq(B[id],L[id]))continue;if(!eq(B[id],R[id])&&!eq(L[id],R[id])&&/^(hirosawa-osm-visits-v1|territory-visits-[\w-]+)$/.test(k)){result[id]=L[id];continue;}if(!eq(B[id],R[id])&&!eq(L[id],R[id]))throw Error('同じ区域・建物の記録が競合しました。未送信記録は保持しています');if(L[id]===undefined)delete result[id];else result[id]=L[id];}return JSON.stringify(result);}throw Error('同じ情報が他の端末で変更されました。未送信記録は保持しています');}
+ function merge(k,b,l,r){const B=JSON.parse(b),L=JSON.parse(l),R=JSON.parse(r);if(eq(B,R))return l;if(eq(B,L))return r;if(k.endsWith('-service-v1')&&[B,L,R].every(Array.isArray)){return JSON.stringify([...R,...L.filter(x=>!B.some(y=>eq(x,y))&&!R.some(y=>eq(x,y)))].slice(-6));}if([B,L,R].every(x=>x&&typeof x==='object'&&!Array.isArray(x))){const result={...R};for(const id of new Set([...Object.keys(B),...Object.keys(L)])){if(eq(B[id],L[id]))continue;if(!eq(B[id],R[id])&&!eq(L[id],R[id])&&/^(hirosawa-osm-visits-v1|territory-visits-[\w-]+)$/.test(k)){result[id]=L[id];continue;}if(!eq(B[id],R[id])&&!eq(L[id],R[id]))throw Error('同じ区域・建物の記録が競合しました。端末の記録は保持しています');if(L[id]===undefined)delete result[id];else result[id]=L[id];}return JSON.stringify(result);}throw Error('同じ情報が他の端末で変更されました。端末の記録は保持しています');}
 
  // Work on the latest server value, never on an obsolete whole-list snapshot.
  const usageKey='territory-usage-v1';
  const ownStart=r=>r?.ownerId===login.user.id&&r.phase==='started'&&!r.closed;
+ function isStaleAssignment(local,server){return !!(local?.phase&&server&&(server.closed||server.pendingReview||(server.phase&&server.ownerId!==local.ownerId)));}
+ function archiveUsageConflicts(plan,server,item){
+  const ids=plan.conflicts.filter(id=>isStaleAssignment(plan.L[id],server[id]));
+  if(!ids.length)return ids;
+  const key='territory-usage-conflicts:'+login.user.id;
+  const saved=readJson(key,[]);
+  const archived=ids.map(id=>({id,local:plan.L[id],base:plan.B[id],server:server[id],version:item.version,archivedAt:new Date().toISOString()}));
+  rawSet.call(localStorage,key,JSON.stringify([...saved,...archived]));
+  window.territoryResolvedAreas=[...(window.territoryResolvedAreas||[]),...archived.map(x=>({id:x.id,status:x.server.pendingReview||x.server.closed?'管理者の確認待ち・使用不可':'ほかの奉仕者が使用中'}))];
+  return ids;
+ }
  function sameReservation(a,b){return !!(a&&b&&a.ownerId&&a.ownerId===b.ownerId&&((a.reservedAt&&b.reservedAt)?a.reservedAt===b.reservedAt:!!(a.reserved&&a.reserved===b.reserved)));}
  function reconcileUsage(base,local,remote,forced){
   const B=JSON.parse(base||'{}'),L=JSON.parse(local),R=JSON.parse(remote||'{}'),next={...R},conflicts=[];
@@ -156,12 +175,16 @@ function eq(a,b){if(a===b)return true;if(a===null||b===null||typeof a!=='object'
   if(!sameValue(desired,latest.value)){
    await api('saveSharedRecords',{key:usageKey,value:desired,version:latest.version});
    verified=(await api('getSharedRecords')).records[usageKey];
-   if(!verified||!usageChangesConfirmed(latest.value,desired,verified.value))throw Error('区域の変更をサーバー上で確認できません。未送信記録を保持します');
+   if(!verified||!usageChangesConfirmed(latest.value,desired,verified.value))throw Error('区域の変更をサーバー上で確認できません。端末の記録を保持します');
   }
   versions[usageKey]=verified.version;updatePrepared(usageKey,verified);
   if(outbox[usageKey]===item){
+   const server=JSON.parse(verified.value);
+   const archived=archiveUsageConflicts(plan,server,item);
+   plan.conflicts=plan.conflicts.filter(id=>!archived.includes(id));
+   if(archived.length&&archived.some(id=>plan.L[id]?.phase==='reserved'))window.territoryReservationConflict=true;
    if(plan.conflicts.length){
-    const server=JSON.parse(verified.value),base={...server},local={...server};
+    const base={...server},local={...server};
     for(const id of plan.conflicts){
      if(plan.B[id]===undefined)delete base[id];else base[id]=plan.B[id];
      if(plan.L[id]===undefined)delete local[id];else local[id]=plan.L[id];
@@ -174,17 +197,17 @@ function eq(a,b){if(a===b)return true;if(a===null||b===null||typeof a!=='object'
   if(plan.conflicts.length){
    const reservedConflict=plan.conflicts.some(id=>plan.L[id]?.phase==='reserved'&&plan.R[id]?.phase&&plan.R[id]?.ownerId!==login.user.id);
    if(reservedConflict)window.territoryReservationConflict=true;
-   throw Error('区域 '+plan.conflicts.join('、')+' の使用状況がサーバーと異なります。未送信記録は保持されています');
+   throw Error('区域 '+plan.conflicts.join('、')+' の使用状況がサーバーと異なります。端末の記録は保持されています');
   }
  }
  const lastSyncErrors={};
- function flush(forced){queue=queue.then(async()=>{if(!navigator.onLine)return false;if(rawGet.call(localStorage,verifiedKey)!==login.user.id||rawGet.call(localStorage,'territory-google-signed-out'))return false;if(!Object.keys(outbox).length)return true;if(!window.TerritoryGoogleAuth.token()){try{await renewLogin();}catch(e){syncStyle.remove();box.hidden=false;box.style.removeProperty('display');box.textContent='未送信記録は保持されています：'+e.message;return false;}}let blocked=0;const errors=[];for(const k of Object.keys(outbox)){const item=outbox[k];if(!item)continue;delete lastSyncErrors[k];try{if(k===usageKey){await syncUsage(item,forced);continue;}let d;try{d=await api('saveSharedRecords',{key:k,value:item.value,version:item.version});}catch(err){const latest=(await api('getSharedRecords')).records[k];if(!latest)throw err;if(sameValue(latest.value,item.value)||(k==='territory-usage-v1'&&usageChangesConfirmed(item.base,item.value,latest.value))){d=latest;}else{if(item.base==null)throw Error('以前の未送信記録：確認が必要');if(k==='territory-usage-v1'){const b=JSON.parse(item.base),l=JSON.parse(item.value),r=JSON.parse(latest.value);const conflict=Object.keys(l).some(id=>!b[id]?.phase&&l[id]?.phase==='reserved'&&(r[id]?.phase||r[id]?.closed));if(conflict){if(outbox[k]===item){delete outbox[k];rawSet.call(localStorage,k,latest.value);versions[k]=latest.version;saveOutbox();window.dispatchEvent(new Event('storage'));}window.territoryReservationConflict=true;throw Error('この区域は既に予約済みです');}}const merged=merge(k,item.base,item.value,latest.value);d=await api('saveSharedRecords',{key:k,value:merged,version:latest.version});if(outbox[k]===item)rawSet.call(localStorage,k,merged);}}if(k==='territory-usage-v1'){const verified=(await api('getSharedRecords')).records[k];if(!verified||!usageChangesConfirmed(item.base,item.value,verified.value))throw Error('区域の変更をサーバー上で確認できません。未送信記録を保持します');d=verified;}versions[k]=d.version;updatePrepared(k,{version:d.version,value:typeof d.value==='string'?d.value:item.value});if(outbox[k]===item){if(typeof d.value==='string')rawSet.call(localStorage,k,d.value);delete outbox[k];}else outbox[k].version=d.version;saveOutbox();const current=JSON.parse(rawGet.call(localStorage,cacheKey)||'null');if(current){current.versions=versions;rawSet.call(localStorage,cacheKey,JSON.stringify(current));}}catch(e){blocked++;lastSyncErrors[k]=e.message;errors.push(e.message);console.warn('同期保留',k,e.message);}}if(blocked){syncStyle.remove();box.style.removeProperty('display');box.hidden=false;box.textContent='';const detail=document.createElement('button');detail.textContent='未送信記録';detail.setAttribute('aria-label','同期保留 '+blocked+'件の詳細');detail.title='同期保留 '+blocked+'件：'+errors.join('／');detail.onclick=()=>{if(confirm('未送信記録 '+blocked+'件は端末に保持されています。\n原因：'+errors.join('／')+'\n今すぐ再同期しますか？'))flush();};box.append(detail);return false;}box.hidden=!Object.keys(outbox).length;box.textContent=box.hidden?'':'未送信データ '+Object.keys(outbox).length+'件';return true;});return queue;}
- Storage.prototype.setItem=function(k,v){if(this!==localStorage||!allowed(k))return rawSet.call(this,k,v);v=String(v);if(rawGet.call(this,k)===v)return;if(!navigator.onLine&&(!validProfile(profile)||!mapOnly||!recordKeys.includes(k)||!profile.areas[areaId])){alert('オフライン保存済みの区域でのみ記録できます');throw Error('オフライン保存済みの区域が必要です');}if(!navigator.onLine&&!visit(k)){alert('この操作はオンライン時のみ可能です');throw Error('オンラインで操作してください');}outbox[k]={value:v,base:outbox[k]?outbox[k].base:rawGet.call(localStorage,k),version:outbox[k]?.version??versions[k]??''};saveOutbox();rawSet.call(this,k,v);box.hidden=false;box.textContent='未送信データ '+Object.keys(outbox).length+'件';if(navigator.onLine)flush().then(ok=>{});};
+ function flush(forced){queue=queue.then(async()=>{if(!navigator.onLine)return false;if(rawGet.call(localStorage,verifiedKey)!==login.user.id||rawGet.call(localStorage,'territory-google-signed-out'))return false;if(!Object.keys(outbox).length)return true;if(!window.TerritoryGoogleAuth.token()){try{await renewLogin();}catch(e){box.hidden=true;console.warn('認証更新に失敗',e.message);return false;}}let blocked=0;const errors=[];for(const k of Object.keys(outbox)){const item=outbox[k];if(!item)continue;delete lastSyncErrors[k];try{if(k===usageKey){await syncUsage(item,forced);continue;}let d;try{d=await api('saveSharedRecords',{key:k,value:item.value,version:item.version});}catch(err){const latest=(await api('getSharedRecords')).records[k];if(!latest)throw err;if(sameValue(latest.value,item.value)||(k==='territory-usage-v1'&&usageChangesConfirmed(item.base,item.value,latest.value))){d=latest;}else{if(item.base==null)throw Error('以前の未送信記録：確認が必要');if(k==='territory-usage-v1'){const b=JSON.parse(item.base),l=JSON.parse(item.value),r=JSON.parse(latest.value);const conflict=Object.keys(l).some(id=>!b[id]?.phase&&l[id]?.phase==='reserved'&&(r[id]?.phase||r[id]?.closed));if(conflict){if(outbox[k]===item){delete outbox[k];rawSet.call(localStorage,k,latest.value);versions[k]=latest.version;saveOutbox();window.dispatchEvent(new Event('storage'));}window.territoryReservationConflict=true;throw Error('この区域は既に予約済みです');}}const merged=merge(k,item.base,item.value,latest.value);d=await api('saveSharedRecords',{key:k,value:merged,version:latest.version});if(outbox[k]===item)rawSet.call(localStorage,k,merged);}}if(k==='territory-usage-v1'){const verified=(await api('getSharedRecords')).records[k];if(!verified||!usageChangesConfirmed(item.base,item.value,verified.value))throw Error('区域の変更をサーバー上で確認できません。端末の記録を保持します');d=verified;}versions[k]=d.version;updatePrepared(k,{version:d.version,value:typeof d.value==='string'?d.value:item.value});if(outbox[k]===item){if(typeof d.value==='string')rawSet.call(localStorage,k,d.value);delete outbox[k];}else outbox[k].version=d.version;saveOutbox();const current=JSON.parse(rawGet.call(localStorage,cacheKey)||'null');if(current){current.versions=versions;rawSet.call(localStorage,cacheKey,JSON.stringify(current));}}catch(e){blocked++;lastSyncErrors[k]=e.message;errors.push(e.message);console.warn('同期保留',k,e.message);}}if(blocked){box.hidden=true;return false;}box.hidden=!Object.keys(outbox).length;box.textContent=box.hidden?'':'未送信データ '+Object.keys(outbox).length+'件';return true;});return queue;}
+ Storage.prototype.setItem=function(k,v){if(this!==localStorage||!allowed(k))return rawSet.call(this,k,v);v=String(v);if(rawGet.call(this,k)===v)return;if(!navigator.onLine&&(!validProfile(profile)||!mapOnly||!recordKeys.includes(k)||!profile.areas[areaId])){alert('オフライン保存済みの区域でのみ記録できます');throw Error('オフライン保存済みの区域が必要です');}if(!navigator.onLine&&!visit(k)){alert('この操作はオンライン時のみ可能です');throw Error('オンラインで操作してください');}outbox[k]={value:v,base:outbox[k]?outbox[k].base:rawGet.call(localStorage,k),version:outbox[k]?.version??versions[k]??''};saveOutbox();rawSet.call(this,k,v);box.hidden=false;box.textContent='';if(navigator.onLine)flush().then(ok=>{});};
  window.territorySaveDone=()=>flush();let refreshingUsage=false;async function refreshUsage(){if(refreshingUsage||!navigator.onLine||outbox['territory-usage-v1'])return;refreshingUsage=true;try{const d=await api('getSharedRecords');const v=d.records['territory-usage-v1'];if(v&&!outbox['territory-usage-v1']){versions['territory-usage-v1']=v.version;updatePrepared('territory-usage-v1',v);if(rawGet.call(localStorage,'territory-usage-v1')!==v.value){rawSet.call(localStorage,'territory-usage-v1',v.value);window.dispatchEvent(new Event('storage'));}}}catch(e){console.warn('予約同期失敗',e)}finally{refreshingUsage=false}}if(listOnly){window.addEventListener('focus',refreshUsage);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshUsage()});setInterval(refreshUsage,15000);}window.addEventListener('online',flush);window.addEventListener('offline',()=>{box.hidden=false;box.textContent='';});window.addEventListener('focus',()=>{if(navigator.onLine&&Object.keys(outbox).length)flush();});if(Object.keys(outbox).length&&navigator.onLine)flush();setInterval(()=>{if(navigator.onLine&&Object.keys(outbox).length)flush();},60000);
 
 
  const shellName='territory-shell-v51';
- const shellResources=['index.html','territories-v32.html','territories-list-v32.html?view=personal','territories-list-v32.html?view=active','shared-sync.js?v=66','google-auth-v33.js?v=64','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js','https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js','https://cdn.jsdelivr.net/npm/osmtogeojson@3.0.0-beta.5/osmtogeojson.js'];
+ const shellResources=['index.html','territories-v32.html','territories-list-v32.html?view=personal','territories-list-v32.html?view=active','shared-sync.js?v=67','google-auth-v33.js?v=64','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js','https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js','https://cdn.jsdelivr.net/npm/osmtogeojson@3.0.0-beta.5/osmtogeojson.js'];
  const absolute=u=>new URL(u,location.href).href;const areaShells=id=>[...shellResources,'index.html?area='+encodeURIComponent(id)+'&from=personal','index.html?area='+encodeURIComponent(id)+'&from=territories'];
  function tilesFor(boundary){
   const pts=[];const walk=v=>{if(!Array.isArray(v))return;if(typeof v[0]==='number'&&typeof v[1]==='number')pts.push(v);else v.forEach(walk)};walk((boundary?.geometry||boundary)?.coordinates);if(!pts.length)throw Error('区域の境界線がありません');
@@ -220,14 +243,16 @@ function eq(a,b){if(a===b)return true;if(a===null||b===null||typeof a!=='object'
      const status=remote?.phase==='reserved'?'あなたの予約済み区域':'奉仕可能（未割当）';
      if(confirm('区域 '+id+' のサーバー上の状態は「'+status+'」です。\n端末に残っている開始日 '+local.start+' で奉仕を開始し、オフライン保存しますか？')){
       await flush({id,remote,local});latest=await api('getSharedRecords');
-     }else throw Error('開始記録は未送信のまま保持しています');
+     }else throw Error('開始記録は端末に保存しています');
     }
    }
    if(!ownedStarted(serverUsage(latest))){
-    const r=serverUsage(latest),status=r?.closed||r?.pendingReview?'管理者の確認待ち／使用不可':r?.phase&&r.ownerId!==login.user.id?'別のアカウントで使用中':r?.phase==='reserved'?'予約済み':'奉仕可能（未割当）';
-    throw Error('区域 '+id+' のサーバー上の状態：'+status+'。未送信記録は保持しています。'+(lastSyncErrors[usageKey]?'\n原因：'+lastSyncErrors[usageKey]:''));
+    const r=serverUsage(latest);
+    if(r?.closed||r?.pendingReview)throw Error('区域 '+id+' は管理者が確認中、または使用不可です。管理画面で再開・公開してから区域を受け取ってください。');
+    if(r?.phase&&r.ownerId!==login.user.id)throw Error('区域 '+id+' はほかの奉仕者が使用中です。');
+    throw Error('区域 '+id+' の奉仕開始を確認できません。区域を受け取り直してください。');
    }
-   if(outbox['territory-usage-v1']&&!ownedStarted(pendingUsage()))throw Error('この区域の使用状況に未送信の変更があります。同期後に保存してください');
+   if(outbox['territory-usage-v1']&&!ownedStarted(pendingUsage()))throw Error('この区域の変更を確認中です。少し待ってから保存してください');
    const findArea=result=>result?.areas?.find(a=>String(a.id)===id&&a.published!==false);
    const [selected,respect,extra]=await Promise.all([api('getFastAreas',{areaId:id}).catch(()=>null),api('getRespectPoints'),api('getMapPoints')]);
    let a=findArea(selected);
