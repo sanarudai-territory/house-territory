@@ -76,7 +76,7 @@ function merge(k,b,l,r){const B=JSON.parse(b),L=JSON.parse(l),R=JSON.parse(r),eq
 
 
  const shellName='territory-shell-v51';
- const shellResources=['index.html','territories-v32.html','territories-list-v32.html?view=personal','territories-list-v32.html?view=active','shared-sync.js?v=62','google-auth-v33.js','google-auth-v33.js?v=62','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js','https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js','https://cdn.jsdelivr.net/npm/osmtogeojson@3.0.0-beta.5/osmtogeojson.js'];
+ const shellResources=['index.html','territories-v32.html','territories-list-v32.html?view=personal','territories-list-v32.html?view=active','shared-sync.js?v=63','google-auth-v33.js','google-auth-v33.js?v=62','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js','https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js','https://cdn.jsdelivr.net/npm/osmtogeojson@3.0.0-beta.5/osmtogeojson.js'];
  const absolute=u=>new URL(u,location.href).href;const areaShells=id=>[...shellResources,'index.html?area='+encodeURIComponent(id)+'&from=personal','index.html?area='+encodeURIComponent(id)+'&from=territories'];
  function tilesFor(boundary){
   const pts=[];const walk=v=>{if(!Array.isArray(v))return;if(typeof v[0]==='number'&&typeof v[1]==='number')pts.push(v);else v.forEach(walk)};walk((boundary?.geometry||boundary)?.coordinates);if(!pts.length)throw Error('区域の境界線がありません');
@@ -96,9 +96,21 @@ function merge(k,b,l,r){const B=JSON.parse(b),L=JSON.parse(l),R=JSON.parse(r),eq
   if(preparing)throw Error('別の区域を保存中です');
   if(!navigator.onLine||!navigator.serviceWorker?.controller||!('caches' in window))throw Error('オンラインで画面を再読み込みしてから保存してください');
   preparing=id;try{
-   const [selected,latest,respect,extra]=await Promise.all([api('getFastAreas',{areaId:id}),api('getSharedRecords'),api('getRespectPoints'),api('getMapPoints')]);
-   const usage=JSON.parse(latest.records['territory-usage-v1']?.value||'{}'),a=selected.areas.find(a=>String(a.id)===String(id)&&a.published!==false);
-   if(!a||!Array.isArray(a.buildings)||usage[id]?.ownerId!==login.user.id||usage[id]?.phase!=='started')throw Error('自分が奉仕中の区域のみ保存できます');
+   id=String(id);
+   if(outbox['territory-usage-v1']&&!await flush())throw Error('区域の開始記録を同期できません。通信状態を確認して再試行してください');
+   let latest=await api('getSharedRecords');
+   const usage=JSON.parse(latest.records['territory-usage-v1']?.value||'{}');
+   if(usage[id]?.ownerId!==login.user.id||usage[id]?.phase!=='started'||usage[id]?.closed)throw Error('サーバー上で自分が奉仕中の区域として確認できません。画面を再読み込みしてください');
+   const findArea=result=>result?.areas?.find(a=>String(a.id)===id&&a.published!==false);
+   const [selected,respect,extra]=await Promise.all([api('getFastAreas',{areaId:id}).catch(()=>null),api('getRespectPoints'),api('getMapPoints')]);
+   let a=findArea(selected);
+   // Some areas have only metadata in the fast response. Fetch the full area before preparing offline.
+   if(!a||!Array.isArray(a.buildings)){
+    const full=await api('getSharedAreas',{areaId:id});
+    a=findArea(full);
+   }
+   if(!a)throw Error('区域の地図データを取得できませんでした。再試行してください');
+   if(!Array.isArray(a.buildings))throw Error('この区域の建物データが取得できませんでした。再試行してください');
    const shell=await caches.open(shellName);
    for(const u of areaShells(id)){const url=absolute(u);if(new URL(url).origin===location.origin||!await shell.match(url)){const res=await fetch(url,{cache:'reload'});if(!res.ok)throw Error('アプリの保存に失敗しました');await shell.put(url,res);}}
    const tiles=await caches.open('territory-gsi-pale-v1'),urls=tilesFor(a.boundary);
@@ -107,6 +119,10 @@ function merge(k,b,l,r){const B=JSON.parse(b),L=JSON.parse(l),R=JSON.parse(r),eq
    const keys=['territory-usage-v1','territory-visits-'+id,...(String(id)==='1'?['hirosawa-osm-visits-v1']:[]),...['service','people','area-note','custom','removed'].map(k=>pref+'-'+k+'-v1')];
    const defaults=k=>k.endsWith('-area-note-v1')?'""':/-(service|people|custom|removed)-v1$/.test(k)?'[]':'{}';
    if(rawGet.call(localStorage,verifiedKey)!==login.user.id||rawGet.call(localStorage,'territory-google-signed-out'))throw Error('ログイン状態が変わりました');const p=validProfile(profile)?profile:{login:{ok:true,role:'member',user:login.user},areas:{},records:{},expires:0};
+   latest=await api('getSharedRecords');
+   const confirmed=JSON.parse(latest.records['territory-usage-v1']?.value||'{}')[id];
+   if(confirmed?.ownerId!==login.user.id||confirmed?.phase!=='started'||confirmed?.closed)throw Error('区域の使用状況が変わりました。画面を更新してください');
+   if(rawGet.call(localStorage,verifiedKey)!==login.user.id||rawGet.call(localStorage,'territory-google-signed-out'))throw Error('ログイン状態が変わりました');
    for(const k of keys){const v=latest.records[k]||{version:'',value:defaults(k)};p.records[k]=v;if(!outbox[k])rawSet.call(localStorage,k,v.value);}
    const {buildings,...meta}=a;p.areas[id]=meta;p.expires=Date.now()+24*60*60*1000;
    rawSet.call(localStorage,'territory-offline-area:'+id,JSON.stringify(a));
