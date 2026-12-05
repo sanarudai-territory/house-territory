@@ -33,7 +33,7 @@ body{background:var(--bg);color:var(--theme)}header,.primary{background:var(--th
 .visit-result-choices .visit-result{color:#fff;border:1px solid transparent;border-radius:10px;min-height:48px;font-weight:700}.visit-result-choices .visit-result.selected{outline:3px solid var(--theme);outline-offset:2px;box-shadow:inset 0 0 0 2px #fff}.visit-result-choices .visit-result:focus-visible{outline:3px solid var(--theme);outline-offset:2px}
 .building-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.building-heading .building-name{min-width:0;flex:1;overflow-wrap:anywhere}.building-heading .building-reservation{flex:0 0 auto;width:116px;min-width:116px;height:46px;min-height:46px;margin:0;padding:8px 12px;background:#101d36;border:1px solid #101d36;color:#fff;font-weight:700;white-space:nowrap;font-size:14px}.building-heading .building-reservation.is-reserved{background:#a52530;border-color:#a52530;color:#fff}.building-heading .reservation-control{display:flex;flex-direction:column;align-items:center;flex:0 1 auto;max-width:44%;min-width:116px;gap:4px}.reservation-account{color:var(--theme);font-size:12px;text-align:center;overflow-wrap:anywhere;line-height:1.3}.reservation-account[hidden]{display:none}.building-reservation:focus-visible{outline:3px solid var(--theme);outline-offset:2px}
 .manager-row{display:flex;align-items:flex-start;gap:10px;margin:12px 0 8px}.manager-row .manager-button{flex:0 0 auto;width:auto;min-height:36px;margin:0;padding:6px 10px;border:1px solid var(--theme);border-radius:0;font-size:14px;font-weight:600;background:#fff;color:var(--theme)}.manager-row .manager-info{min-width:0;flex:1;align-self:center;margin:0;font-size:14px;line-height:1.5}.building-address{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0}.building-address p{margin:0;flex:1;min-width:0;overflow-wrap:anywhere}.building-address a{margin-left:auto;font-size:14px;white-space:nowrap}.manager-editor{margin:8px 0 12px}.manager-editor button.primary{background:#10392c;color:#fff}.manager-editor .building-notice-actions button{flex:1}
-</style></head><body><header><h1>佐鳴台会衆</h1><h2>ワンルーム＆オートロック</h2></header><main id="app"></main><script>
+</style></head><body><header><h1>佐鳴台会衆</h1><h2>ワンルーム＆オートロック</h2></header><main id="app"></main><script src="google-auth-v33.js?v=64"></script><script>
 const app=document.getElementById('app'), statuses=['完了','未完','空室','手紙','ビラ投函'], colors=['#c2ddf4','#fff0c2','#dce0e5','#d5e6fa','#e8def5'];let members=['','','',''],region='',buildings=[],town='',building=null,detail=null,record=null,chosen='',zoom=1,seq=0,busy=false;
 let commonMap=null;
 function el(tag,text,cls,parent=app){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}function btn(text,fn,parent=app,cls=''){const e=el('button',text,cls,parent);e.onclick=fn;return e}function page(title,back){
@@ -136,17 +136,80 @@ function openRegion(key) {
 let nearbyBack=false;
 function towns(){page('',start);el('p','奉仕者：'+members.map(n=>n.trim()).filter(Boolean).join('、'),'muted');const c=card();btn('◎ 現在地から探す',()=>locate(c),c,'primary');el('p','位置情報は検索時だけ使用します。','muted',c);const out=el('div',undefined,'',c);out.id='nearby';const search=field('input',app,'','町名を検索');el('h3','町名一覧');const list=el('div');function render(){list.replaceChildren();buildings.filter(b=>normalize(b.town).includes(normalize(search.value))).forEach(b=>btn(b.town+'　'+b.count+'件　›',()=>openTown(b.town),list,'town'));if(!list.children.length)el('p','該当なし','muted',list)}search.oninput=render;render()}
 function locate(c){const out=c.querySelector('#nearby');out.replaceChildren();el('p','現在地を取得中…','muted',out);if(!navigator.geolocation){out.textContent='位置情報を利用できません。下の町名一覧を使ってください。';return;}navigator.geolocation.getCurrentPosition(pos=>{if(!out.isConnected)return;out.textContent='近くの物件を検索中… 初回は時間がかかります。';call('getNearby',[region,pos.coords.latitude,pos.coords.longitude],d=>{if(!out.isConnected)return;out.replaceChildren();el('h3','近くのおすすめ','',out);if(d.missing)el('p',d.missing+'件は住所位置を確認できず対象外です。','muted',out);if(!d.items.length)el('p','おすすめ対象がありません。','muted',out);d.items.forEach(b=>{const x=card(out);buildingHeading(x,b,region);if(region==='auto')renderManager(x,b,region);renderBuildingAddress(x,b,'　約'+b.distance+'m（直線距離）');el('p','残り '+b.remaining+' / '+b.total+'戸','',x);const bar=el('div',undefined,'bar',x);el('span',undefined,'',bar).style.width=b.percent+'%';btn('部屋番号を開く ›',()=>{building=b;nearbyBack=true;loadRooms()},x,'primary open-room-button');});refreshReservationBadges()},e=>{if(out.isConnected)out.textContent='検索できませんでした：'+(e.message||e)});},e=>{if(out.isConnected)out.textContent='位置情報を取得できません。ブラウザの許可を確認するか、町名一覧を使ってください。';},{enableHighAccuracy:false,timeout:15000,maximumAge:30000})}
-// Display-only reservation indicator. Kept separately from visit records.
-const reservationPrefix='sanarudai:apartment-reservation:v1:';
-const reservationDuration=10*60*60*1000;
-let reservationTimer=null;
-function reservationKey(regionKey,buildingId){return reservationPrefix+encodeURIComponent(regionKey)+':'+encodeURIComponent(String(buildingId))}
+// Shared apartment reservations. Use an isolated key in the existing authenticated records namespace.
+// No apartment reservations are stored in the public building-notice or visit APIs.
+const reservationStorageKey='territory-apartment-reservations-area-note-v1';
+const reservationDuration=10*60*60*1000,reservationPollMs=30000;
+const reservationEndpoint='https://script.google.com/macros/s/AKfycbx3KW68wYHb-XN35C5Gz16k_IpXgDi-7RBEoEip3lQSBav0bpHHFxnIBDtACZ0fJJpU/exec';
+let reservationRecords=Object.create(null),reservationUser=null,reservationVerifiedToken='',reservationReady=false,reservationProblem='',reservationTimer=null,reservationRefresh=null,reservationLastRead=0,reservationBusy=false;
+function reservationKey(regionKey,buildingId){return encodeURIComponent(regionKey)+':'+encodeURIComponent(String(buildingId))}
 function reservationAccountName(){try{const p=JSON.parse(sessionStorage.getItem('territory-member-display-v1')||'null');if(p?.id&&p.id===localStorage.getItem('territory-verified-user-v1')&&!localStorage.getItem('territory-google-signed-out')&&typeof p.name==='string')return p.name.trim()}catch{}return ''}
-function reservationRecord(key,now=Date.now()){try{const raw=localStorage.getItem(key);if(!raw)return null;let value;try{value=JSON.parse(raw)}catch{value=null}const expires=typeof value==='number'?value:Number(value?.expires);if(Number.isFinite(expires)&&expires>now)return {expires,name:typeof value?.name==='string'?value.name:''};localStorage.removeItem(key)}catch{}return null}
-function refreshReservationBadges(){clearTimeout(reservationTimer);let earliest=Infinity;const now=Date.now();for(const button of app.querySelectorAll('[data-reservation-key]')){const reservation=reservationRecord(button.dataset.reservationKey,now);const reserved=!!reservation;button.textContent=reserved?'予約中':'予約する';button.classList.toggle('is-reserved',reserved);button.setAttribute('aria-pressed',String(reserved));const name=button.parentElement.querySelector('.reservation-account');name.hidden=!reserved;name.textContent=reserved?(reservation.name||'予約者名未記録'):'';if(reserved)earliest=Math.min(earliest,reservation.expires)}if(Number.isFinite(earliest))reservationTimer=setTimeout(refreshReservationBadges,Math.max(0,earliest-Date.now())+10)}
-function buildingHeading(parent,b,regionKey){const row=el('div',undefined,'building-heading',parent);el('strong',b.name,'building-name',row);if(!b.open&&b.open!==undefined)return row;const key=reservationKey(regionKey,b.id);const control=el('div',undefined,'reservation-control',row);const button=btn('予約する',()=>{try{if(reservationRecord(key))localStorage.removeItem(key);else{const name=reservationAccountName();if(!name){alert('ログインしたアカウント名を確認できません。区域メニューから開き直してください。');return}localStorage.setItem(key,JSON.stringify({expires:Date.now()+reservationDuration,name}))}refreshReservationBadges()}catch{alert('この端末に予約表示を保存できませんでした')}},control,'building-reservation');button.dataset.reservationKey=key;const name=el('small','','reservation-account',control);name.hidden=true;return row}
-window.addEventListener('storage',e=>{if(!e.key||e.key.startsWith(reservationPrefix))refreshReservationBadges()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReservationBadges()});
+function reservationSession(){try{const p=JSON.parse(sessionStorage.getItem('territory-member-display-v1')||'null'),token=window.TerritoryGoogleAuth?.token();return p?.id&&p.id===localStorage.getItem('territory-verified-user-v1')&&!localStorage.getItem('territory-google-signed-out')&&token?{id:p.id,token}:null}catch{return null}}
+function activeReservation(records,key,now=Date.now()){const r=records[key];return r&&typeof r.ownerId==='string'&&typeof r.name==='string'&&Number.isFinite(r.expires)&&r.expires>now?r:null}
+function cleanReservations(source,now=Date.now()){const out=Object.create(null);if(!source||typeof source!=='object'||Array.isArray(source))throw Error('予約情報の形式が不正です');for(const k of Object.keys(source)){if(!/^(room|auto):.+$/.test(k))throw Error('予約情報の形式が不正です');const r=activeReservation(source,k,now);if(r)out[k]=r}return out}
+async function reservationApi(action,extra={},session=reservationSession()){
+ if(!session)throw Error('Googleログインが必要です。区域メニューから開き直してください。');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+ try{const res=await fetch(reservationEndpoint,{method:'POST',cache:'no-store',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action,...extra,idToken:session.token}),signal:controller.signal});if(!res.ok)throw Error('予約通信エラー '+res.status);const data=await res.json();if(!data?.ok)throw Error(data?.error||'予約情報を確認できません');if(reservationSession()?.id!==session.id||reservationSession()?.token!==session.token)throw Error('ログイン状態が変更されました');return data}finally{clearTimeout(timer)}
+}
+async function verifyReservationUser(session){
+ if(reservationUser?.id===session.id&&reservationVerifiedToken===session.token)return reservationUser;
+ const d=await reservationApi('login',{},session);
+ if(d.user?.id!==session.id||!String(d.user?.name||d.user?.email||'').trim())throw Error('ログインしたアカウントを確認できません');
+ reservationUser={id:d.user.id,name:String(d.user.name||d.user.email).trim()};reservationVerifiedToken=session.token;return reservationUser;
+}
+async function readReservations(session){
+ const data=await reservationApi('getSharedRecords',{},session);if(!data.records||typeof data.records!=='object'||Array.isArray(data.records))throw Error('予約情報を取得できません');
+ const item=data.records[reservationStorageKey];if(!item)return {records:Object.create(null),version:''};
+ if(typeof item.value!=='string'||typeof item.version!=='string')throw Error('予約情報の形式が不正です');
+ return {records:cleanReservations(JSON.parse(item.value)),version:item.version}
+}
+function paintReservationBadges(){
+ clearTimeout(reservationTimer);const session=reservationSession();if(!session){reservationReady=false;reservationUser=null;reservationVerifiedToken='';reservationRecords=Object.create(null);reservationLastRead=0;reservationProblem=''}
+ const now=Date.now();let earliest=Infinity;
+ const buttons=app.querySelectorAll('[data-reservation-key]');
+ for(const button of buttons){const r=session&&reservationReady?activeReservation(reservationRecords,button.dataset.reservationKey,now):null;const name=button.parentElement.querySelector('.reservation-account');button.textContent=r?'予約中':'予約する';button.classList.toggle('is-reserved',!!r);button.setAttribute('aria-pressed',String(!!r));button.disabled=reservationBusy||!!session&&!reservationReady;name.hidden=!r&&(!session||reservationReady&&!reservationProblem);name.textContent=r?r.name:reservationProblem||'予約確認中…';if(r)earliest=Math.min(earliest,r.expires)}
+ if(buttons.length&&session&&!document.hidden){const untilPoll=Math.max(1000,reservationPollMs-(now-reservationLastRead));const untilExpiry=Number.isFinite(earliest)?Math.max(10,earliest-now+10):Infinity;reservationTimer=setTimeout(()=>{paintReservationBadges();if(Date.now()-reservationLastRead>=reservationPollMs)refreshReservationBadges(true)},Math.min(untilPoll,untilExpiry))}
+}
+function refreshReservationBadges(force=false){
+ paintReservationBadges();
+ if(document.hidden||!app.querySelector('[data-reservation-key]')||reservationBusy||reservationRefresh)return reservationRefresh;
+ const session=reservationSession();if(!session||(!force&&reservationLastRead&&Date.now()-reservationLastRead<reservationPollMs))return;
+ reservationLastRead=Date.now();
+ reservationRefresh=(async()=>{try{await verifyReservationUser(session);const latest=await readReservations(session);reservationRecords=latest.records;reservationReady=true;reservationProblem=''}catch(e){reservationReady=false;reservationRecords=Object.create(null);reservationProblem='予約情報を確認できません';console.warn('予約情報の取得に失敗',e.message)}finally{reservationLastRead=Date.now();reservationRefresh=null;paintReservationBadges()}})();return reservationRefresh;
+}
+function reservationChange(records,key,expected,account,now=Date.now()){
+ const current=activeReservation(records,key,now);
+ if(expected){if(!current)return null;if(current.ownerId!==expected.ownerId||current.expires!==expected.expires)throw Error('他の端末で予約状況が変更されました');if(current.ownerId!==account.id)throw Error('予約した奉仕者のみ解除できます');delete records[key];}
+ else{if(current)throw Error('すでに '+current.name+' さんが予約しています');records[key]={ownerId:account.id,name:account.name,expires:now+reservationDuration};}
+ return records;
+}
+async function toggleBuildingReservation(key){
+ if(reservationBusy)return;const session=reservationSession();if(!session){alert('Googleログインが必要です。区域メニューから開き直してください。');return}
+ if(!reservationReady){refreshReservationBadges(true);return}
+ const expected=activeReservation(reservationRecords,key);reservationBusy=true;paintReservationBadges();
+ try{
+  if(reservationRefresh)await reservationRefresh;
+  const account=await verifyReservationUser(session);
+  for(let attempt=0;attempt<2;attempt++){
+   const latest=await readReservations(session);reservationRecords=latest.records;reservationReady=true;
+   const desired=reservationChange(Object.assign(Object.create(null),latest.records),key,expected,account);if(!desired)break;
+   const intended=activeReservation(desired,key);
+   try{await reservationApi('saveSharedRecords',{key:reservationStorageKey,value:JSON.stringify(desired),version:latest.version},session)}
+   catch(e){const checked=await readReservations(session);reservationRecords=checked.records;const current=activeReservation(checked.records,key);if((!intended&&!current)||(intended&&current&&current.ownerId===intended.ownerId&&current.expires===intended.expires))break;if(attempt===1)throw e;continue}
+   const checked=await readReservations(session);reservationRecords=checked.records;const current=activeReservation(checked.records,key);
+   if((!intended&&!current)||(intended&&current&&current.ownerId===intended.ownerId&&current.expires===intended.expires))break;
+   throw Error('予約の保存結果を確認できません。もう一度ご確認ください');
+  }
+  reservationProblem='';
+ }catch(e){reservationReady=false;reservationRecords=Object.create(null);reservationProblem='予約情報を再確認中…';alert(e.message||'予約情報を保存できませんでした');reservationLastRead=0}
+ finally{reservationBusy=false;paintReservationBadges();refreshReservationBadges(true)}
+}
+function buildingHeading(parent,b,regionKey){const row=el('div',undefined,'building-heading',parent);el('strong',b.name,'building-name',row);if(!b.open&&b.open!==undefined)return row;const key=reservationKey(regionKey,b.id);const control=el('div',undefined,'reservation-control',row);const button=btn('予約する',()=>toggleBuildingReservation(key),control,'building-reservation');button.dataset.reservationKey=key;const name=el('small','','reservation-account',control);name.hidden=true;return row}
+window.addEventListener('storage',e=>{if(!e.key||['territory-google-signed-out','territory-verified-user-v1','territory-google-v33'].includes(e.key))refreshReservationBadges(true)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReservationBadges(true);else clearTimeout(reservationTimer)});
+window.addEventListener('focus',()=>refreshReservationBadges(true));
+window.addEventListener('online',()=>refreshReservationBadges(true));
 let townPanel = null;
 
 
