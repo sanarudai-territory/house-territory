@@ -19,6 +19,9 @@ body{background:var(--bg);color:var(--theme)}header,.primary{background:var(--th
 .building-notice-status:empty{display:none}
 .building-notice-status{margin:8px 0 0}
 .building-name{display:block;font-size:1.15em;line-height:1.4;overflow-wrap:anywhere}
+.my-reservations-menu{background:#79501e!important;border-color:#79501e!important}
+.my-reservation-row{padding:12px 0;border-bottom:1px solid #d8e0e9}
+.my-reservation-row .history-link{font-size:16px;min-height:44px}
 .history-menu{background:#263e59!important;border-color:#263e59!important}
 .history-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
 .history-table th,.history-table td{text-align:left;padding:10px 3px;border-bottom:1px solid #d8e0e9;vertical-align:middle;overflow-wrap:anywhere}
@@ -104,7 +107,7 @@ function saveCompanions(){
  const key=companionKey();
  if(key&&key===companionOwner)try{localStorage.setItem(key,JSON.stringify(members.slice(1)))}catch{}
 }
-let historyBack=false;
+let historyBack=false,reservedBack=false;
 function historyKey(){
  const key=companionKey();
  return key ? key.replace('sanarudai:companions:v1:','sanarudai:visit-history:v1:') : null;
@@ -117,7 +120,7 @@ function appendHistory(key,entry){
  try{localStorage.setItem(key,JSON.stringify([entry,...readHistory(key)].slice(0,50)))}catch{}
 }
 function showHistory(){
- ++seq;historyBack=false;document.body.dataset.region='common';page('奉仕履歴',start);
+ ++seq;historyBack=false;reservedBack=false;document.body.dataset.region='common';page('奉仕履歴',start);
  const key=historyKey();
  if(!key){el('p','ログインすると奉仕履歴を確認できます。','muted');return}
  el('p','最新50件（この端末）','muted');
@@ -147,8 +150,56 @@ function openHistoryBuilding(h){
  building=b;loadRooms();
  },e=>error(e,showHistory));
 }
+async function showMyReservations(){
+ historyBack=false;reservedBack=false;document.body.dataset.region='common';
+ const generation=++seq;page('予約中の区域',start);
+ const panel=card();el('p','ワンルーム・オートロック共通','muted',panel);
+ const refresh=btn('最新の予約に更新',showMyReservations,panel);
+ const out=el('div',undefined,'',panel);
+ el('p','読み込み中…','muted',out);
+ const session=reservationSession();
+ if(!session){out.textContent='Googleログインが必要です。区域メニューから開き直してください。';return}
+ const valid=()=>generation===seq&&out.isConnected&&reservationSession()?.id===session.id&&reservationSession()?.token===session.token;
+ try{
+ await verifyReservationUser(session);
+ const latest=await readReservations(session);
+ if(!valid())return;
+ const entries=Object.entries(latest.records).filter(([key,r])=>r.ownerId===session.id&&activeReservation(latest.records,key));
+ out.replaceChildren();
+ if(!entries.length){el('p','現在予約中のマンションはありません。','muted',out);return}
+ for(const [key,r] of entries){
+ const [kind,encoded]=key.split(':');let id;try{id=decodeURIComponent(encoded)}catch{continue}
+ const row=el('div',undefined,'my-reservation-row',out);
+ el('small',kind==='room'?'ワンルーム':'オートロック','',row);
+ const link=btn('マンション情報を取得中…',()=>{},row,'history-link');link.disabled=true;
+ try{
+ const d=await request('getRooms',[kind,id]);
+ if(!valid())return;
+ if(!d||!d.name)throw Error('マンション情報なし');
+ link.textContent=d.name+'　›';link.disabled=false;
+ link.onclick=()=>openReservedBuilding(kind,id,d,key);
+ }catch(e){if(!valid())return;link.textContent='マンション情報を取得できません';}
+ }
+ }catch(e){if(valid())out.textContent='予約情報を確認できません。最新の予約に更新してください。'}
+}
+async function openReservedBuilding(kind,id,d,key){
+ const session=reservationSession();if(!session)return;
+ const generation=++seq;loading(showMyReservations);
+ try{
+ const latest=await readReservations(session);
+ if(generation!==seq)return;
+ if(activeReservation(latest.records,key)?.ownerId!==session.id)throw Error('予約が終了しています');
+ const name=d.town||townOf(d.address);
+ const list=await request('getTownDetails',[kind,name,false]);
+ if(generation!==seq)return;
+ const b=list.buildings.find(x=>String(x.id)===String(id)&&x.open);
+ if(!b)throw Error('現在利用できないマンションです。');
+ if(reservationSession()?.id!==session.id)throw Error('ログイン状態が変更されました');
+ region=kind;town=name;building=b;townPanel=null;nearbyBack=false;historyBack=false;reservedBack=true;document.body.dataset.region=kind;loadRooms();
+ }catch(e){if(generation===seq)error(e,showMyReservations)}
+}
 function start() {
- historyBack=false;
+ historyBack=false;reservedBack=false;
  loadCompanions();
  document.body.dataset.region = 'common';
  document.querySelector('header h2').textContent = 'ワンルーム＆オートロック';
@@ -184,6 +235,7 @@ function start() {
    if (event.pointerType === 'mouse' && members[0].trim()) warmTownIndex(key);
   });
  }
+ btn('予約中の区域　›',showMyReservations,app,'primary my-reservations-menu');
  btn('奉仕履歴　›',showHistory,app,'primary history-menu');
  btn('‹ メニューに戻る', () => { window.location.href = reservationAccountName() ? 'territories-v32.html' : 'territories.html?from=apartment'; }, app, 'menu-return');
  try { warmTownIndex(localStorage.getItem(lastRegionKey)); } catch (error) {}
@@ -440,7 +492,7 @@ function buildingList() {
 }
 
 function loadRooms() {
- const back = historyBack ? showHistory : nearbyBack ? towns : buildingList;
+ const back = reservedBack ? showMyReservations : historyBack ? showHistory : nearbyBack ? towns : buildingList;
  loading(back);
  call('getRooms', [region, building.id], data => {
   detail = data;
@@ -516,7 +568,7 @@ function renderBuildingNotice(buildingDetail) {
 }
 
 function rooms(){
- page(detail.name || building.name, () => historyBack ? showHistory() : nearbyBack ? towns() : buildingList());
+ page(detail.name || building.name, () => reservedBack ? showMyReservations() : historyBack ? showHistory() : nearbyBack ? towns() : buildingList());
  if(region==='auto')renderManager(app,building,region,detail);
  else{const manager=detail.manager?.trim();if(manager)el('p','管理人：'+manager,'manager-info')}
  renderBuildingNotice(detail);
