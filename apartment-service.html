@@ -59,7 +59,7 @@ body{background:var(--bg);color:var(--theme)}header,.primary{background:var(--th
 .visit-key:first-child .visit-swatch{border:1px solid #8997a6}
 .visit-rate{margin-left:auto;white-space:nowrap}
 @media(max-width:480px){.visit-legend{font-size:13px;column-gap:8px}}
-<style>.visit-save-button{background:#000!important;color:#fff!important;border-color:#000!important}</style></head><body><header><h1>佐鳴台会衆</h1><h2>ワンルーム＆オートロック</h2></header><main id="app"></main><script src="google-auth-v33.js?v=64"></script><script>
+<style>.visit-save-button{background:#000!important;color:#fff!important;border-color:#000!important}.searchPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.searchPair button.primary{margin:0;padding:12px 5px;min-width:0;white-space:normal;text-wrap:balance;line-height:1.5}.searchPair button:last-child{background:#263e58}</style></head><body><header><h1>佐鳴台会衆</h1><h2>ワンルーム＆オートロック</h2></header><main id="app"></main><script src="google-auth-v33.js?v=64"></script><script>
 const app=document.getElementById('app'), statuses=['完了','未完','手紙','ビラ投函','空家','予約'], colors=['#c2ddf4','#fff0c2','#d5e6fa','#e8def5','#dce0e5','#f0e0fa'];let members=['','','',''],region='',buildings=[],town='',building=null,detail=null,record=null,chosen='',zoom=1,seq=0,busy=false;
 let commonMap=null;
 function el(tag,text,cls,parent=app){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}function btn(text,fn,parent=app,cls=''){const e=el('button',text,cls,parent);e.onclick=fn;return e}function page(title,back){
@@ -296,8 +296,38 @@ function openRegion(key) {
  }, e => { if (navigation === seq) error(e, start); });
 }
 let nearbyBack=false;
-function towns(){page('',start);el('p','奉仕者：'+members.map(n=>n.trim()).filter(Boolean).join('、'),'muted');const c=card();btn('◎ 現在地から探す',()=>locate(c),c,'primary');el('p','位置情報は検索時だけ使用します。','muted',c);const out=el('div',undefined,'',c);out.id='nearby';const search=field('input',app,'','町名を検索');el('h3','町名一覧');const list=el('div');function render(){list.replaceChildren();buildings.filter(b=>normalize(b.town).includes(normalize(search.value))).forEach(b=>btn(b.town+'　'+b.count+'件　›',()=>openTown(b.town),list,'town'));if(!list.children.length)el('p','該当なし','muted',list)}search.oninput=render;render()}
-function locate(c){const out=c.querySelector('#nearby');out.replaceChildren();el('p','現在地を取得中…','muted',out);if(!navigator.geolocation){out.textContent='位置情報を利用できません。下の町名一覧を使ってください。';return;}navigator.geolocation.getCurrentPosition(pos=>{if(!out.isConnected)return;out.textContent='近くの物件を検索中… 初回は時間がかかります。';call('getNearby',[region,pos.coords.latitude,pos.coords.longitude],d=>{if(!out.isConnected)return;out.replaceChildren();el('h3','近くのおすすめ','',out);if(d.missing)el('p',d.missing+'件は住所位置を確認できず対象外です。','muted',out);if(!d.items.length)el('p','おすすめ対象がありません。','muted',out);d.items.forEach(b=>{const x=card(out);buildingHeading(x,b,region);if(region==='auto')renderManager(x,b,region);renderBuildingAddress(x,b,'　約'+b.distance+'m（直線距離）');el('p','残り '+b.remaining+' / '+b.total+'戸','',x);const bar=el('div',undefined,'bar',x);el('span',undefined,'',bar).style.width=b.percent+'%';btn('部屋番号を開く ›',()=>{building=b;nearbyBack=true;loadRooms()},x,'primary open-room-button');});refreshReservationBadges()},e=>{if(out.isConnected)out.textContent='検索できませんでした：'+(e.message||e)});},e=>{if(out.isConnected)out.textContent='位置情報を取得できません。ブラウザの許可を確認するか、町名一覧を使ってください。';},{enableHighAccuracy:false,timeout:15000,maximumAge:30000})}
+function rankApartments(data,now=Date.now()){
+ const stats=new Map(data.progress.map(p=>[String(p.id),p]));
+ const all=data.buildings.filter(b=>b.open).map(b=>({...b,...stats.get(String(b.id))})).filter(b=>b.total>0);
+ const old=all.filter(b=>b.lastVisit && now-Date.parse(b.lastVisit+'T00:00:00+09:00')>=90*86400000).sort((a,b)=>a.lastVisit.localeCompare(b.lastVisit)).slice(0,5);
+ const few=all.filter(b=>b.remaining>0&&!old.includes(b)).sort((a,b)=>b.remaining/b.total-a.remaining/a.total||b.remaining-a.remaining).slice(0,5);
+ return [few,old];
+}
+async function recommendations(){
+ const kind=region;
+ page('おすすめマンション',towns);
+ const out=el('div','訪問記録を集計中…');
+ try{
+  const data=await request('getTownDetails',[kind,null,true]);
+  if(!out.isConnected||region!==kind)return;
+  out.replaceChildren();
+  rankApartments(data).forEach((list,i)=>{
+   el('h3',i?'最終訪問から90日以上':'未訪問の割合が高いマンション','',out);
+   if(!list.length)el('p','該当するマンションはありません。','muted',out);
+   for(const b of list){
+    const x=card(out);
+    buildingHeading(x,b,kind);
+    el('p','未訪問 '+Math.round(100*b.remaining/b.total)+'% ・ '+(b.lastVisit?'最終訪問 '+b.lastVisit.replaceAll('-','/'):b.lastVisit==null?'訪問日不明':'訪問記録なし'),'',x);
+    if(kind==='auto')renderManager(x,b,kind);
+    renderBuildingAddress(x,b);renderVisitProgress(x,b);
+    btn('部屋番号を開く ›',()=>{building=b;town=b.town;nearbyBack='rec';historyBack=false;reservedBack=false;townPanel=null;loadRooms()},x,'primary open-room-button');
+   }
+  });
+  refreshReservationBadges();
+ }catch(e){if(out.isConnected){out.textContent='集計できませんでした。'+(e.message||e);btn('再試行',recommendations,out,'primary');}}
+}
+function towns(){page('',start);el('p','奉仕者：'+members.map(n=>n.trim()).filter(Boolean).join('、'),'muted');const c=card();const pair=el('div',undefined,'searchPair',c);btn('◎ 近くのマンションを探す',()=>locate(c),pair,'primary');btn('おすすめマンション',recommendations,pair,'primary');el('p','位置情報は近くのマンションを探す時だけ使います。','muted',c);const out=el('div',undefined,'',c);out.id='nearby';const search=field('input',app,'','町名を検索');el('h3','町名一覧');const list=el('div');function render(){list.replaceChildren();buildings.filter(b=>normalize(b.town).includes(normalize(search.value))).forEach(b=>btn(b.town+'　'+b.count+'件　›',()=>openTown(b.town),list,'town'));if(!list.children.length)el('p','該当なし','muted',list)}search.oninput=render;render()}
+function locate(c){const out=c.querySelector('#nearby');out.replaceChildren();el('p','現在地を取得中…','muted',out);if(!navigator.geolocation){out.textContent='位置情報を利用できません。下の町名一覧を使ってください。';return;}navigator.geolocation.getCurrentPosition(pos=>{if(!out.isConnected)return;out.textContent='近くの物件を検索中… 初回は時間がかかります。';call('getNearby',[region,pos.coords.latitude,pos.coords.longitude],d=>{if(!out.isConnected)return;out.replaceChildren();el('h3','近くのマンション','',out);if(d.missing)el('p',d.missing+'件は住所位置を確認できず対象外です。','muted',out);if(!d.items.length)el('p','おすすめ対象がありません。','muted',out);d.items.forEach(b=>{const x=card(out);buildingHeading(x,b,region);if(region==='auto')renderManager(x,b,region);renderBuildingAddress(x,b,'　約'+b.distance+'m（直線距離）');el('p','残り '+b.remaining+' / '+b.total+'戸','',x);const bar=el('div',undefined,'bar',x);el('span',undefined,'',bar).style.width=b.percent+'%';btn('部屋番号を開く ›',()=>{building=b;nearbyBack=true;loadRooms()},x,'primary open-room-button');});refreshReservationBadges()},e=>{if(out.isConnected)out.textContent='検索できませんでした：'+(e.message||e)});},e=>{if(out.isConnected)out.textContent='位置情報を取得できません。ブラウザの許可を確認するか、町名一覧を使ってください。';},{enableHighAccuracy:false,timeout:15000,maximumAge:30000})}
 // Shared apartment reservations. Use an isolated key in the existing authenticated records namespace.
 // No apartment reservations are stored in the public building-notice or visit APIs.
 const reservationStorageKey='territory-apartment-reservations-area-note-v1';
@@ -557,7 +587,7 @@ function buildingList() {
 }
 
 function loadRooms() {
- const back = reservedBack ? showMyReservations : historyBack ? showHistory : nearbyBack ? towns : buildingList;
+ const back = reservedBack ? showMyReservations : historyBack ? showHistory : nearbyBack==="rec" ? recommendations : nearbyBack ? towns : buildingList;
  loading(back);
  call('getRooms', [region, building.id], data => {
   detail = data;
@@ -633,7 +663,7 @@ function renderBuildingNotice(buildingDetail) {
 }
 
 function rooms(){
- page(detail.name || building.name, () => reservedBack ? showMyReservations() : historyBack ? showHistory() : nearbyBack ? towns() : buildingList());
+ page(detail.name || building.name, () => reservedBack ? showMyReservations() : historyBack ? showHistory() : nearbyBack==="rec" ? recommendations() : nearbyBack ? towns() : buildingList());
  if(region==='auto')renderManager(app,building,region,detail);
  else{const manager=detail.manager?.trim();if(manager)el('p','管理人：'+manager,'manager-info')}
  renderBuildingNotice(detail);
