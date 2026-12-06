@@ -26,6 +26,9 @@ body{background:var(--bg);color:var(--theme)}header,.primary{background:var(--th
 .my-reservation-card .building-name{font-size:1.25em}
 .my-reservation-row{padding:12px 0;border-bottom:1px solid #d8e0e9}
 .my-reservation-row .history-link{font-size:16px;min-height:44px}
+.service-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:5px 0}
+.service-shortcuts button{aspect-ratio:1/1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;margin:0;padding:10px;min-width:0;white-space:normal}
+.service-shortcuts svg{width:36px;height:36px;flex:none}
 .history-menu{background:#263e59!important;border-color:#263e59!important}
 .history-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
 .history-table th,.history-table td{text-align:left;padding:10px 3px;border-bottom:1px solid #d8e0e9;vertical-align:middle;overflow-wrap:anywhere}
@@ -254,8 +257,15 @@ function start() {
    if (event.pointerType === 'mouse' && members[0].trim()) warmTownIndex(key);
   });
  }
- btn('予約中の区域　›',showMyReservations,app,'primary my-reservations-menu');
- btn('奉仕履歴　›',showHistory,app,'primary history-menu');
+ const shortcuts=el('div',undefined,'service-shortcuts',app);
+ const shortcut=(label,fn,cls,paths)=>{
+  const b=btn('',fn,shortcuts,'primary '+cls);b.setAttribute('aria-label',label);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');
+  for(const d of paths){const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);svg.append(p)}
+  b.append(svg);el('span',label,'',b);
+ };
+ shortcut('予約中の区域',showMyReservations,'my-reservations-menu',['M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2','m8 16 3 3 5-6']);
+ shortcut('奉仕履歴',showHistory,'history-menu',['M3 12a9 9 0 1 1 3 6.7M3 4v8h8','M12 7v5l4 2']);
  btn('‹ メニューに戻る', () => { window.location.href = reservationAccountName() ? 'territories-v32.html' : 'territories.html?from=apartment'; }, app, 'menu-return');
  try { warmTownIndex(localStorage.getItem(lastRegionKey)); } catch (error) {}
 }
