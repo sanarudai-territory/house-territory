@@ -20,6 +20,10 @@ body{background:var(--bg);color:var(--theme)}header,.primary{background:var(--th
 .building-notice-status{margin:8px 0 0}
 .building-name{display:block;font-size:1.15em;line-height:1.4;overflow-wrap:anywhere}
 .my-reservations-menu{background:#79501e!important;border-color:#79501e!important}
+.my-reservation-card.reserved-room{--theme:#103025;--line:#a5b295;color:var(--theme)}
+.my-reservation-card.reserved-auto{--theme:#501529;--line:#c6a2af;color:var(--theme)}
+.my-reservation-card .open-room-button{background:var(--theme);color:white}
+.my-reservation-card .building-name{font-size:1.25em}
 .my-reservation-row{padding:12px 0;border-bottom:1px solid #d8e0e9}
 .my-reservation-row .history-link{font-size:16px;min-height:44px}
 .history-menu{background:#263e59!important;border-color:#263e59!important}
@@ -153,9 +157,8 @@ function openHistoryBuilding(h){
 async function showMyReservations(){
  historyBack=false;reservedBack=false;document.body.dataset.region='common';
  const generation=++seq;page('予約中の区域',start);
- const panel=card();el('p','ワンルーム・オートロック共通','muted',panel);
- const refresh=btn('最新の予約に更新',showMyReservations,panel);
- const out=el('div',undefined,'',panel);
+ el('p','ワンルーム・オートロック共通','muted');
+ const out=el('div',undefined,'my-reservation-list');
  el('p','読み込み中…','muted',out);
  const session=reservationSession();
  if(!session){out.textContent='Googleログインが必要です。区域メニューから開き直してください。';return}
@@ -164,23 +167,39 @@ async function showMyReservations(){
  await verifyReservationUser(session);
  const latest=await readReservations(session);
  if(!valid())return;
+ reservationRecords=latest.records;reservationReady=true;reservationProblem='';reservationLastRead=Date.now();
  const entries=Object.entries(latest.records).filter(([key,r])=>r.ownerId===session.id&&activeReservation(latest.records,key));
  out.replaceChildren();
  if(!entries.length){el('p','現在予約中のマンションはありません。','muted',out);return}
  for(const [key,r] of entries){
  const [kind,encoded]=key.split(':');let id;try{id=decodeURIComponent(encoded)}catch{continue}
- const row=el('div',undefined,'my-reservation-row',out);
+ const row=card(out);row.classList.add('my-reservation-card','reserved-'+kind);
+ row.dataset.myReservationKey=key;
  el('small',kind==='room'?'ワンルーム':'オートロック','',row);
- const link=btn('マンション情報を取得中…',()=>{},row,'history-link');link.disabled=true;
+ const notice=el('p','マンション情報を取得中…','muted',row);
  try{
  const d=await request('getRooms',[kind,id]);
  if(!valid())return;
- if(!d||!d.name)throw Error('マンション情報なし');
- link.textContent=d.name+'　›';link.disabled=false;
- link.onclick=()=>openReservedBuilding(kind,id,d,key);
- }catch(e){if(!valid())return;link.textContent='マンション情報を取得できません';}
+ if(!d||!d.name||!Array.isArray(d.rooms))throw Error('マンション情報なし');
+ notice.remove();
+ const b={...d,id,open:true};
+ const heading=buildingHeading(row,b,kind);
+ const name=heading.querySelector('.building-name');
+ name.style.cursor='pointer';name.setAttribute('role','link');name.tabIndex=0;
+ const open=()=>openReservedBuilding(kind,id,d,key);
+ name.onclick=open;name.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}};
+ if(kind==='auto')renderManager(row,b,kind,d);
+ renderBuildingAddress(row,b);
+ const total=d.rooms.length,remaining=countUnvisited(d.rooms),completed=d.rooms.filter(room=>['完了','空家','手紙','ビラ投函'].includes(displayStatus(room.status))).length;
+ const percent=total?Math.round(completed/total*100):0;
+ el('p',total?'全'+total+'戸　残り '+remaining+'戸':'集計対象なし','',row);
+ const bar=el('div',undefined,'bar',row);el('span',undefined,'',bar).style.width=percent+'%';
+ el('small','完了率 '+percent+'%','',row);
+ btn('部屋番号を開く　›',open,row,'primary open-room-button');
+ paintReservationBadges();
+ }catch(e){if(!valid())return;notice.textContent='マンション情報を取得できません';}
  }
- }catch(e){if(valid())out.textContent='予約情報を確認できません。最新の予約に更新してください。'}
+ }catch(e){if(valid())out.textContent='予約情報を確認できません。戻って開き直してください。'}
 }
 async function openReservedBuilding(kind,id,d,key){
  const session=reservationSession();if(!session)return;
@@ -294,6 +313,8 @@ async function readReservations(session){
 function paintReservationBadges(){
  clearTimeout(reservationTimer);const session=reservationSession();if(!session){reservationReady=false;reservationUser=null;reservationVerifiedToken='';reservationRecords=Object.create(null);reservationLastRead=0;reservationProblem=''}
  const now=Date.now();let earliest=Infinity;
+ const list=app.querySelector('.my-reservation-list');
+ if(list&&session&&reservationReady){for(const row of list.querySelectorAll('[data-my-reservation-key]'))if(activeReservation(reservationRecords,row.dataset.myReservationKey,now)?.ownerId!==session.id)row.remove();if(!list.children.length)el('p','現在予約中のマンションはありません。','muted',list)}
  const buttons=app.querySelectorAll('[data-reservation-key]');
  for(const button of buttons){const r=session&&reservationReady?activeReservation(reservationRecords,button.dataset.reservationKey,now):null;const name=button.parentElement.querySelector('.reservation-account');button.textContent=r?'予約中':'予約する';button.classList.toggle('is-reserved',!!r);button.setAttribute('aria-pressed',String(!!r));button.disabled=reservationBusy||!!session&&!reservationReady;name.hidden=!r&&(!session||reservationReady&&!reservationProblem);name.textContent=r?r.name:reservationProblem||'予約確認中…';if(r)earliest=Math.min(earliest,r.expires)}
  if(buttons.length&&session&&!document.hidden){const untilPoll=Math.max(1000,reservationPollMs-(now-reservationLastRead));const untilExpiry=Number.isFinite(earliest)?Math.max(10,earliest-now+10):Infinity;reservationTimer=setTimeout(()=>{paintReservationBadges();if(Date.now()-reservationLastRead>=reservationPollMs)refreshReservationBadges(true)},Math.min(untilPoll,untilExpiry))}
