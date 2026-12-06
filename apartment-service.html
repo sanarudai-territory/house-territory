@@ -52,6 +52,13 @@ body{background:var(--bg);color:var(--theme)}header,.primary{background:var(--th
 .visit-result-choices .visit-result{color:#fff;border:1px solid transparent;border-radius:10px;min-height:48px;font-weight:700}.visit-result-choices .visit-result.selected{outline:3px solid var(--theme);outline-offset:2px;box-shadow:inset 0 0 0 2px #fff}.visit-result-choices .visit-result:focus-visible{outline:3px solid var(--theme);outline-offset:2px}
 .building-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.building-heading .building-name{min-width:0;flex:1;overflow-wrap:anywhere}.building-heading .building-reservation{flex:0 0 auto;width:116px;min-width:116px;height:46px;min-height:46px;margin:0;padding:8px 12px;background:#101d36;border:1px solid #101d36;color:#fff;font-weight:700;white-space:nowrap;font-size:14px}.building-heading .building-reservation.is-reserved{background:#a52530;border-color:#a52530;color:#fff}.building-heading .reservation-control{display:flex;flex-direction:column;align-items:center;flex:0 1 auto;max-width:44%;min-width:116px;gap:4px}.reservation-account{color:var(--theme);font-size:12px;text-align:center;overflow-wrap:anywhere;line-height:1.3}.reservation-account[hidden]{display:none}.building-reservation:focus-visible{outline:3px solid var(--theme);outline-offset:2px}
 .manager-row{display:flex;align-items:flex-start;gap:10px;margin:12px 0 8px}.manager-row .manager-button{flex:0 0 auto;width:auto;min-height:36px;margin:0;padding:6px 10px;border:1px solid var(--theme);border-radius:0;font-size:14px;font-weight:600;background:#fff;color:var(--theme)}.manager-row .manager-info{min-width:0;flex:1;align-self:center;margin:0;font-size:14px;line-height:1.5}.building-address{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0}.building-address p{margin:0;flex:1;min-width:0;overflow-wrap:anywhere}.building-address a{margin-left:auto;font-size:14px;white-space:nowrap}.manager-editor{margin:8px 0 12px}.manager-editor button.primary{background:#10392c;color:#fff}.manager-editor .building-notice-actions button{flex:1}
+.visit-bar{display:flex;height:12px;background:white;border:1px solid #aab4bf;border-radius:8px;overflow:hidden}
+.visit-legend{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;margin:7px 0 10px;color:#1b3149;font-size:14px;font-variant-numeric:tabular-nums}
+.visit-key{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.visit-swatch{width:12px;height:12px;border-radius:3px;box-sizing:border-box}
+.visit-key:first-child .visit-swatch{border:1px solid #8997a6}
+.visit-rate{margin-left:auto;white-space:nowrap}
+@media(max-width:480px){.visit-legend{font-size:13px;column-gap:8px}}
 </style></head><body><header><h1>佐鳴台会衆</h1><h2>ワンルーム＆オートロック</h2></header><main id="app"></main><script src="google-auth-v33.js?v=64"></script><script>
 const app=document.getElementById('app'), statuses=['完了','未完1','未完2','手紙','ビラ投函','空家','予約'], colors=['#c2ddf4','#fff0c2','#ffd8a8','#d5e6fa','#e8def5','#dce0e5','#f0e0fa'];let members=['','','',''],region='',buildings=[],town='',building=null,detail=null,record=null,chosen='',zoom=1,seq=0,busy=false;
 let commonMap=null;
@@ -195,10 +202,7 @@ async function showMyReservations(){
  if(kind==='auto')renderManager(row,b,kind,d);
  renderBuildingAddress(row,b);
  const total=d.rooms.length,remaining=countUnvisited(d.rooms),completed=d.rooms.filter(room=>['完了','空家','手紙','ビラ投函'].includes(displayStatus(room.status))).length;
- const percent=total?Math.round(completed/total*100):0;
- el('p',total?'全'+total+'戸　残り '+remaining+'戸':'集計対象なし','',row);
- const bar=el('div',undefined,'bar',row);el('span',undefined,'',bar).style.width=percent+'%';
- el('small','完了率 '+percent+'%','',row);
+ renderVisitProgress(row,{total,remaining,completed});
  btn('部屋番号を開く　›',open,row,'primary open-room-button');
  paintReservationBadges();
  }catch(e){if(!valid())return;notice.textContent='マンション情報を取得できません';}
@@ -471,6 +475,37 @@ function openTown(name) {
  }, e => error(e, towns));
 }
 
+function renderVisitProgress(parent,counts){
+ const total=Number(counts.total),remaining=Number(counts.remaining);
+ if(!total){el('p','集計対象なし','',parent);return}
+ let done=Number(counts.completed);
+ if(counts.completed==null){
+  // Older responses may contain only a rounded percentage. Infer only a unique count.
+  const pct=Number(counts.percent),lo=Math.max(0,Math.ceil((pct-.5)*total/100)),hi=Math.min(total-remaining,Math.ceil((pct+.5)*total/100)-1);
+  done=lo===hi?lo:NaN;
+ }
+ const pending=total-remaining-done;
+ el('p','全'+total+'戸　残り '+remaining+'戸','',parent);
+ if(![done,remaining,pending].every(n=>Number.isInteger(n)&&n>=0)){
+  el('small','戸数の内訳を確認できません','',parent);return;
+ }
+ const bar=el('div',undefined,'visit-bar',parent);
+ bar.setAttribute('aria-hidden','true');
+ const parts=[['未訪問',remaining,'#FFFFFF'],['完了',done,'#356B9D'],['未完',pending,'#E8C56A']];
+ for(const [,n,color] of [parts[1],parts[2],parts[0]]){
+  if(!n)continue;
+  const segment=el('span',undefined,'',bar);
+  segment.style.flex=n+' 1 0';segment.style.backgroundColor=color;
+ }
+ const legend=el('div',undefined,'visit-legend',parent);
+ for(const [title,n,color] of parts){
+  const label=el('span',undefined,'visit-key',legend);
+  el('span',undefined,'visit-swatch',label).style.backgroundColor=color;
+  el('span',title+' '+n+'戸','',label);
+ }
+ el('strong','完了率 '+Math.round(done/total*100)+'%','visit-rate',legend);
+}
+
 function buildingList() {
  const panel = townPanel;
  page(town, towns);
@@ -489,10 +524,7 @@ function buildingList() {
    slot.replaceChildren();
    const counts = panel.progress.get(id);
    if (!counts) continue;
-   el('p', counts.total ? '全' + counts.total + '戸　残り ' + counts.remaining + '戸' : '集計対象なし', '', slot);
-   const bar = el('div', undefined, 'bar', slot);
-   el('span', undefined, '', bar).style.width = counts.percent + '%';
-   el('small', '完了率 ' + counts.percent + '%', '', slot);
+   renderVisitProgress(slot,counts);
   }
  };
 
