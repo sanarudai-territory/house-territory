@@ -299,7 +299,7 @@ let nearbyBack=false;
 function rankApartments(data,now=Date.now()){
  const stats=new Map(data.progress.map(p=>[String(p.id),p]));
  const all=data.buildings.filter(b=>b.open).map(b=>({...b,...stats.get(String(b.id))})).filter(b=>b.total>0);
- const old=all.filter(b=>b.lastVisit && now-Date.parse(b.lastVisit+'T00:00:00+09:00')>=90*86400000).sort((a,b)=>a.lastVisit.localeCompare(b.lastVisit)).slice(0,5);
+ const old=all.filter(b=>b.lastVisit && now-Date.parse(b.lastVisit+'T00:00:00+09:00')>=180*86400000).sort((a,b)=>a.lastVisit.localeCompare(b.lastVisit)).slice(0,5);
  const few=all.filter(b=>b.remaining>0&&!old.includes(b)).sort((a,b)=>b.remaining/b.total-a.remaining/a.total||b.remaining-a.remaining).slice(0,5);
  return [few,old];
 }
@@ -312,7 +312,7 @@ async function recommendations(){
   if(!out.isConnected||region!==kind)return;
   out.replaceChildren();
   rankApartments(data).forEach((list,i)=>{
-   el('h3',i?'最終訪問から90日以上':'未訪問の割合が高いマンション','',out);
+   el('h3',i?'最終訪問から180日以上':'未訪問の割合が高いマンション','',out);
    if(!list.length)el('p','該当するマンションはありません。','muted',out);
    for(const b of list){
     const x=card(out);
