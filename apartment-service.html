@@ -19,6 +19,12 @@ body{background:var(--bg);color:var(--theme)}header,.primary{background:var(--th
 .building-notice-status:empty{display:none}
 .building-notice-status{margin:8px 0 0}
 .building-name{display:block;font-size:1.15em;line-height:1.4;overflow-wrap:anywhere}
+.history-menu{background:#263e59!important;border-color:#263e59!important}
+.history-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+.history-table th,.history-table td{text-align:left;padding:10px 3px;border-bottom:1px solid #d8e0e9;vertical-align:middle;overflow-wrap:anywhere}
+.history-table th:first-child{width:25%}.history-table th:last-child{width:24%}
+.history-date{font-size:12px}.history-link{display:block;width:100%;padding:4px 0;margin:0;border:0;background:transparent;color:#245b9e;text-align:left;text-decoration:underline;font-weight:700;font-size:14px;min-height:32px}
+.history-room{display:block;color:#65758a}.history-result{display:inline-block;padding:6px 4px;border-radius:6px;color:#101d36;font-weight:600;font-size:12px}
 .menu-return{margin-top:16px;background:#000;color:#fff;border-color:#000;padding:15px;font-weight:600}
 .publisher-card{background:#cdddee;border-color:#9bb4ce;color:#101d36;padding:18px}
 .publisher-card h3{font-size:21px;line-height:1.4;margin:0 0 18px;color:#101d36}
@@ -98,7 +104,51 @@ function saveCompanions(){
  const key=companionKey();
  if(key&&key===companionOwner)try{localStorage.setItem(key,JSON.stringify(members.slice(1)))}catch{}
 }
+let historyBack=false;
+function historyKey(){
+ const key=companionKey();
+ return key ? key.replace('sanarudai:companions:v1:','sanarudai:visit-history:v1:') : null;
+}
+function readHistory(key=historyKey()){
+ try{const rows=key?JSON.parse(localStorage.getItem(key)||'[]'):[];return Array.isArray(rows)?rows.filter(x=>x&&['room','auto'].includes(x.region)&&x.buildingId!=null&&typeof x.name==='string'&&statuses.includes(x.status)).slice(0,50):[]}catch{return []}
+}
+function appendHistory(key,entry){
+ if(!key)return;
+ try{localStorage.setItem(key,JSON.stringify([entry,...readHistory(key)].slice(0,50)))}catch{}
+}
+function showHistory(){
+ ++seq;historyBack=false;document.body.dataset.region='common';page('奉仕履歴',start);
+ const key=historyKey();
+ if(!key){el('p','ログインすると奉仕履歴を確認できます。','muted');return}
+ el('p','最新50件（この端末）','muted');
+ const rows=readHistory(key);
+ if(!rows.length){el('p','まだ奉仕履歴はありません。訪問記録を保存すると表示されます。','muted',card());return}
+ const table=el('table',undefined,'history-table',card());
+ const header=el('tr',undefined,'',el('thead',undefined,'',table));
+ ['日付','マンション・号室','訪問結果'].forEach(t=>el('th',t,'',header));
+ const body=el('tbody',undefined,'',table);
+ for(const h of rows){
+ const tr=el('tr',undefined,'',body);
+ el('td',h.date,'history-date',tr);
+ const cell=el('td',undefined,'',tr);
+ btn(h.name+' ›',()=>openHistoryBuilding(h),cell,'history-link');
+ el('small',String(h.number)+'号室','history-room',cell);
+ const result=el('span',h.status,'history-result',el('td',undefined,'',tr));result.style.background=color(h.status);
+ }
+}
+function openHistoryBuilding(h){
+ if(!historyKey())return;
+ region=h.region;town=h.town;historyBack=true;nearbyBack=false;townPanel=null;
+ document.body.dataset.region=region;
+ loading(showHistory);
+ call('getTownDetails',[region,town,false],data=>{
+ const b=data.buildings.find(b=>String(b.id)===String(h.buildingId)&&b.open);
+ if(!b){error(Error('現在利用できないマンションです。'),showHistory);return}
+ building=b;loadRooms();
+ },e=>error(e,showHistory));
+}
 function start() {
+ historyBack=false;
  loadCompanions();
  document.body.dataset.region = 'common';
  document.querySelector('header h2').textContent = 'ワンルーム＆オートロック';
@@ -134,6 +184,7 @@ function start() {
    if (event.pointerType === 'mouse' && members[0].trim()) warmTownIndex(key);
   });
  }
+ btn('奉仕履歴　›',showHistory,app,'primary history-menu');
  btn('‹ メニューに戻る', () => { window.location.href = reservationAccountName() ? 'territories-v32.html' : 'territories.html?from=apartment'; }, app, 'menu-return');
  try { warmTownIndex(localStorage.getItem(lastRegionKey)); } catch (error) {}
 }
@@ -389,7 +440,7 @@ function buildingList() {
 }
 
 function loadRooms() {
- const back = nearbyBack ? towns : buildingList;
+ const back = historyBack ? showHistory : nearbyBack ? towns : buildingList;
  loading(back);
  call('getRooms', [region, building.id], data => {
   detail = data;
@@ -465,7 +516,7 @@ function renderBuildingNotice(buildingDetail) {
 }
 
 function rooms(){
- page(detail.name || building.name, () => nearbyBack ? towns() : buildingList());
+ page(detail.name || building.name, () => historyBack ? showHistory() : nearbyBack ? towns() : buildingList());
  if(region==='auto')renderManager(app,building,region,detail);
  else{const manager=detail.manager?.trim();if(manager)el('p','管理人：'+manager,'manager-info')}
  renderBuildingNotice(detail);
@@ -490,6 +541,6 @@ function rooms(){
  });
 
 }
-function edit(r){record=r;chosen=statuses.includes(displayStatus(r.status))?displayStatus(r.status):'';page(r.number+'号室',rooms);const c=card();el('p','現在の記録：'+roomStatus(r)+' / '+(r.date||'日時なし'),'muted',c);el('p','前回の奉仕者：'+(r.member||'未入力'),'muted',c);el('label','奉仕者名','',c);const names=[...new Set(members.map(n=>n.trim()).filter(Boolean))];const previous=r.member.split(/[、,，]/).map(n=>n.trim()).filter(Boolean);const picked=new Set(previous.filter(n=>names.includes(n)));if(!picked.size&&names.length)picked.add(names[0]);const memberGrid=el('div',undefined,'grid choices',c);names.forEach(n=>{const b=btn(n,()=>{if(picked.has(n))picked.delete(n);else picked.add(n);paint()},memberGrid);function paint(){const on=picked.has(n);b.textContent=(on?'✓ ':'')+n;b.style.background=on?'#315d96':'#fff';b.style.color=on?'white':'#315d96';b.style.borderColor='#315d96';b.setAttribute('aria-pressed',String(on))}paint()});el('label','訪問結果','',c);const g=el('div',undefined,'grid choices',c);g.classList.add('visit-result-choices');const resultColors=['#101d36','#10372a','#79501e','#382318','#321b49','#47525e','#784b18'];const paintResults=()=>{for(const button of g.children){const on=button.dataset.result===chosen;button.classList.toggle('selected',on);button.setAttribute('aria-pressed',String(on));button.textContent=(on?'✓ ':'')+button.dataset.result}};statuses.forEach((s,i)=>{const b=btn(s,()=>{chosen=s;paintResults()},g,'visit-result');b.dataset.result=s;b.style.background=resultColors[i]});paintResults();;el('label','備考（自由入力・任意）','',c);const note=field('textarea',c,cleanVisitNote(r.note),'必要な連絡事項');note.maxLength=5000;el('p','訪問日時は保存時に自動入力されます。','muted',c);const notice=el('p','','',c);notice.id='notice';const save=btn('訪問記録を保存',()=>{if(busy)return;if(!picked.size){notice.textContent='奉仕者を選択してください';return}if(!chosen){notice.textContent='訪問結果を選択してください';return}const outgoingNote=savedVisitNote(r,chosen,note.value);if(outgoingNote.length>5000){notice.textContent='備考を少し短くしてください';return}busy=true;save.disabled=true;save.textContent='保存中…';request('saveVisit',[{region,buildingId:building.id,row:r.row,number:r.number,status:wireStatus(chosen),member:names.filter(n=>picked.has(n)).join('、'),note:outgoingNote,before:{status:r.status,date:r.date,member:r.member,note:r.note}}]).then(()=>{busy=false;loadRooms()},e=>{busy=false;save.disabled=false;save.textContent='訪問記録を保存';notice.textContent=e.message||String(e)})},c,'primary')}start();
+function edit(r){record=r;chosen=statuses.includes(displayStatus(r.status))?displayStatus(r.status):'';page(r.number+'号室',rooms);const c=card();el('p','現在の記録：'+roomStatus(r)+' / '+(r.date||'日時なし'),'muted',c);el('p','前回の奉仕者：'+(r.member||'未入力'),'muted',c);el('label','奉仕者名','',c);const names=[...new Set(members.map(n=>n.trim()).filter(Boolean))];const previous=r.member.split(/[、,，]/).map(n=>n.trim()).filter(Boolean);const picked=new Set(previous.filter(n=>names.includes(n)));if(!picked.size&&names.length)picked.add(names[0]);const memberGrid=el('div',undefined,'grid choices',c);names.forEach(n=>{const b=btn(n,()=>{if(picked.has(n))picked.delete(n);else picked.add(n);paint()},memberGrid);function paint(){const on=picked.has(n);b.textContent=(on?'✓ ':'')+n;b.style.background=on?'#315d96':'#fff';b.style.color=on?'white':'#315d96';b.style.borderColor='#315d96';b.setAttribute('aria-pressed',String(on))}paint()});el('label','訪問結果','',c);const g=el('div',undefined,'grid choices',c);g.classList.add('visit-result-choices');const resultColors=['#101d36','#10372a','#79501e','#382318','#321b49','#47525e','#784b18'];const paintResults=()=>{for(const button of g.children){const on=button.dataset.result===chosen;button.classList.toggle('selected',on);button.setAttribute('aria-pressed',String(on));button.textContent=(on?'✓ ':'')+button.dataset.result}};statuses.forEach((s,i)=>{const b=btn(s,()=>{chosen=s;paintResults()},g,'visit-result');b.dataset.result=s;b.style.background=resultColors[i]});paintResults();;el('label','備考（自由入力・任意）','',c);const note=field('textarea',c,cleanVisitNote(r.note),'必要な連絡事項');note.maxLength=5000;el('p','訪問日時は保存時に自動入力されます。','muted',c);const notice=el('p','','',c);notice.id='notice';const save=btn('訪問記録を保存',()=>{if(busy)return;if(!picked.size){notice.textContent='奉仕者を選択してください';return}if(!chosen){notice.textContent='訪問結果を選択してください';return}const outgoingNote=savedVisitNote(r,chosen,note.value);if(outgoingNote.length>5000){notice.textContent='備考を少し短くしてください';return}const savedHistoryKey=historyKey(),historyEntry={region,buildingId:building.id,name:String(detail.name||building.name),town:building.town||town||townOf(building.address||detail.address),number:r.number,status:chosen,date:new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())};busy=true;save.disabled=true;save.textContent='保存中…';request('saveVisit',[{region,buildingId:building.id,row:r.row,number:r.number,status:wireStatus(chosen),member:names.filter(n=>picked.has(n)).join('、'),note:outgoingNote,before:{status:r.status,date:r.date,member:r.member,note:r.note}}]).then(()=>{appendHistory(savedHistoryKey,historyEntry);busy=false;loadRooms()},e=>{busy=false;save.disabled=false;save.textContent='訪問記録を保存';notice.textContent=e.message||String(e)})},c,'primary')}start();
 
 </script></body></html>
