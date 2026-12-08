@@ -49,7 +49,7 @@ body.authorized{height:100vh;height:100dvh;overflow:hidden}
   if(!ready)return;
   try{
    const doc=frame.contentDocument, loc=frame.contentWindow.location;
-   if(!doc||loc.pathname.endsWith('/apartment-service.html')===false){if(loc.href!=='about:blank')frame.src='apartment-service.html?v=19';return;}
+   if(!doc||loc.pathname.endsWith('/apartment-service.html')===false){if(loc.href!=='about:blank')frame.src='apartment-service.html?v=21';return;}
    const style=doc.createElement('style');
    style.textContent=`.menu-return{display:none!important}input[placeholder="町名を検索"]{padding-left:42px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m16 16 5 5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:13px center;background-size:20px 20px}.building-name{font-size:1.32em!important;line-height:1.4}#app:has(>.legend):has(>.grid)>h3:first-of-type{font-size:1.4rem;line-height:1.4;overflow-wrap:anywhere}`;
    doc.head.append(style);
@@ -77,7 +77,7 @@ body.authorized{height:100vh;height:100dvh;overflow:hidden}
    sessionStorage.setItem('territory-member-display-v1',JSON.stringify({id:userId,name}));
    $('accountName').textContent=name;
    ready=true;login.hidden=true;$('accountBar').hidden=false;document.body.classList.add('authorized');
-   frame.src='apartment-service.html?v=19';
+   frame.src='apartment-service.html?v=21';
   }catch(e){hideApp();if(e.code!=='APPROVAL_REQUIRED')auth?.invalidate();notice.textContent=e.message||'ログインできませんでした。';$('retry').textContent=e.code==='APPROVAL_REQUIRED'?'承認状況を確認する':'再読み込み';$('retry').hidden=false;}finally{busy=false;}
  }
  start();
