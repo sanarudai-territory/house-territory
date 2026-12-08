@@ -296,6 +296,22 @@ function openRegion(key) {
  }, e => { if (navigation === seq) error(e, start); });
 }
 let nearbyBack=false;
+let searchSnapshot;
+function openSearchBuilding(b, source){
+ searchSnapshot={nodes:Array.from(app.childNodes), scroll:window.scrollY};
+ building=b; town=b.town||townOf(b.address||''); nearbyBack=source;
+ historyBack=false; reservedBack=false; townPanel=null;
+ loadRooms();
+}
+function restoreSearchResults(){
+ if(!searchSnapshot)return towns();
+ seq++;
+ const {nodes,scroll}=searchSnapshot;
+ searchSnapshot=null;
+ app.replaceChildren(...nodes);
+ window.scrollTo(0,scroll);
+ refreshReservationBadges();
+}
 function rankApartments(data,now=Date.now()){
  const stats=new Map(data.progress.map(p=>[String(p.id),p]));
  const all=data.buildings.filter(b=>b.open).map(b=>({...b,...stats.get(String(b.id))})).filter(b=>b.total>0);
@@ -320,14 +336,14 @@ async function recommendations(){
     el('p','未訪問 '+Math.round(100*b.remaining/b.total)+'% ・ '+(b.lastVisit?'最終訪問 '+b.lastVisit.replaceAll('-','/'):b.lastVisit==null?'訪問日不明':'訪問記録なし'),'',x);
     if(kind==='auto')renderManager(x,b,kind);
     renderBuildingAddress(x,b);renderVisitProgress(x,b);
-    btn('部屋番号を開く ›',()=>{building=b;town=b.town;nearbyBack='rec';historyBack=false;reservedBack=false;townPanel=null;loadRooms()},x,'primary open-room-button');
+    btn('部屋番号を開く ›',()=>openSearchBuilding(b,'rec'),x,'primary open-room-button');
    }
   });
   refreshReservationBadges();
  }catch(e){if(out.isConnected){out.textContent='集計できませんでした。'+(e.message||e);btn('再試行',recommendations,out,'primary');}}
 }
 function towns(){page('',start);el('p','奉仕者：'+members.map(n=>n.trim()).filter(Boolean).join('、'),'muted');const c=card();const pair=el('div',undefined,'searchPair',c);btn('◎ 近くのアパマン',()=>locate(c),pair,'primary');btn('おすすめアパマン',recommendations,pair,'primary');el('p','位置情報は近くのアパマンを探す時だけ使います。','muted',c);const out=el('div',undefined,'',c);out.id='nearby';const search=field('input',app,'','町名を検索');el('h3','町名一覧');const list=el('div');function render(){list.replaceChildren();buildings.filter(b=>normalize(b.town).includes(normalize(search.value))).forEach(b=>btn(b.town+'　'+b.count+'件　›',()=>openTown(b.town),list,'town'));if(!list.children.length)el('p','該当なし','muted',list)}search.oninput=render;render()}
-function locate(c){const out=c.querySelector('#nearby');out.replaceChildren();el('p','現在地を取得中…','muted',out);if(!navigator.geolocation){out.textContent='位置情報を利用できません。下の町名一覧を使ってください。';return;}navigator.geolocation.getCurrentPosition(pos=>{if(!out.isConnected)return;out.textContent='近くの物件を検索中… 初回は時間がかかります。';call('getNearby',[region,pos.coords.latitude,pos.coords.longitude],d=>{if(!out.isConnected)return;out.replaceChildren();el('h3','近くのアパマン','',out);if(d.missing)el('p',d.missing+'件は住所位置を確認できず対象外です。','muted',out);if(!d.items.length)el('p','おすすめ対象がありません。','muted',out);d.items.forEach(b=>{const x=card(out);buildingHeading(x,b,region);if(region==='auto')renderManager(x,b,region);renderBuildingAddress(x,b,'　約'+b.distance+'m（直線距離）');el('p','残り '+b.remaining+' / '+b.total+'戸','',x);const bar=el('div',undefined,'bar',x);el('span',undefined,'',bar).style.width=b.percent+'%';btn('部屋番号を開く ›',()=>{building=b;nearbyBack=true;loadRooms()},x,'primary open-room-button');});refreshReservationBadges()},e=>{if(out.isConnected)out.textContent='検索できませんでした：'+(e.message||e)});},e=>{if(out.isConnected)out.textContent='位置情報を取得できません。ブラウザの許可を確認するか、町名一覧を使ってください。';},{enableHighAccuracy:false,timeout:15000,maximumAge:30000})}
+function locate(c){const out=c.querySelector('#nearby');out.replaceChildren();el('p','現在地を取得中…','muted',out);if(!navigator.geolocation){out.textContent='位置情報を利用できません。下の町名一覧を使ってください。';return;}navigator.geolocation.getCurrentPosition(pos=>{if(!out.isConnected)return;out.textContent='近くの物件を検索中… 初回は時間がかかります。';call('getNearby',[region,pos.coords.latitude,pos.coords.longitude],d=>{if(!out.isConnected)return;out.replaceChildren();el('h3','近くのアパマン','',out);if(d.missing)el('p',d.missing+'件は住所位置を確認できず対象外です。','muted',out);if(!d.items.length)el('p','おすすめ対象がありません。','muted',out);d.items.forEach(b=>{const x=card(out);buildingHeading(x,b,region);if(region==='auto')renderManager(x,b,region);renderBuildingAddress(x,b,'　約'+b.distance+'m（直線距離）');el('p','残り '+b.remaining+' / '+b.total+'戸','',x);const bar=el('div',undefined,'bar',x);el('span',undefined,'',bar).style.width=b.percent+'%';btn('部屋番号を開く ›',()=>openSearchBuilding(b,'nearby'),x,'primary open-room-button');});refreshReservationBadges()},e=>{if(out.isConnected)out.textContent='検索できませんでした：'+(e.message||e)});},e=>{if(out.isConnected)out.textContent='位置情報を取得できません。ブラウザの許可を確認するか、町名一覧を使ってください。';},{enableHighAccuracy:false,timeout:15000,maximumAge:30000})}
 // Shared apartment reservations. Use an isolated key in the existing authenticated records namespace.
 // No apartment reservations are stored in the public building-notice or visit APIs.
 const reservationStorageKey='territory-apartment-reservations-area-note-v1';
@@ -587,7 +603,7 @@ function buildingList() {
 }
 
 function loadRooms() {
- const back = fromPin ? returnToMap : reservedBack ? showMyReservations : historyBack ? showHistory : nearbyBack==="rec" ? recommendations : nearbyBack ? towns : buildingList;
+ const back = fromPin ? returnToMap : reservedBack ? showMyReservations : historyBack ? showHistory : nearbyBack ? restoreSearchResults : buildingList;
  loading(back);
  call('getRooms', [region, building.id], data => {
   detail = data;
@@ -663,7 +679,7 @@ function renderBuildingNotice(buildingDetail) {
 }
 
 function rooms(){
- page(detail.name || building.name, () => fromPin ? returnToMap() : reservedBack ? showMyReservations() : historyBack ? showHistory() : nearbyBack==="rec" ? recommendations() : nearbyBack ? towns() : buildingList());
+ page(detail.name || building.name, () => fromPin ? returnToMap() : reservedBack ? showMyReservations() : historyBack ? showHistory() : nearbyBack ? restoreSearchResults() : buildingList());
  if(region==='auto')renderManager(app,building,region,detail);
  else{const manager=detail.manager?.trim();if(manager)el('p','管理人：'+manager,'manager-info')}
  renderBuildingNotice(detail);
