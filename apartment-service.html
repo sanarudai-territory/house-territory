@@ -59,7 +59,7 @@ body{background:var(--bg);color:var(--theme)}header,.primary{background:var(--th
 .visit-key:first-child .visit-swatch{border:1px solid #8997a6}
 .visit-rate{margin-left:auto;white-space:nowrap}
 @media(max-width:480px){.visit-legend{font-size:13px;column-gap:8px}}
-<style>.visit-save-button{background:#000!important;color:#fff!important;border-color:#000!important}.searchPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.searchPair button.primary{margin:0;padding:12px 5px;min-width:0;white-space:normal;text-wrap:balance;line-height:1.5}.searchPair button:last-child{background:#263e58}</style></head><body><header><h1>佐鳴台会衆</h1><h2>ワンルーム＆オートロック</h2></header><main id="app"></main><script src="google-auth-v33.js?v=64"></script><script>
+<style>.visit-save-button{background:#000!important;color:#fff!important;border-color:#000!important}.searchPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.searchPair button.primary{margin:0;padding:12px 5px;min-width:0;white-space:normal;text-wrap:balance;line-height:1.5}.searchPair button:last-child{background:#263e58}.room-map a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid currentColor;border-radius:8px;text-decoration:none;background:white}</style></head><body><header><h1>佐鳴台会衆</h1><h2>ワンルーム＆オートロック</h2></header><main id="app"></main><script src="google-auth-v33.js?v=64"></script><script>
 const app=document.getElementById('app'), statuses=['完了','未完','手紙','ビラ投函','空家','予約'], colors=['#c2ddf4','#fff0c2','#d5e6fa','#e8def5','#dce0e5','#f0e0fa'];let members=['','','',''],region='',buildings=[],town='',building=null,detail=null,record=null,chosen='',zoom=1,seq=0,busy=false;
 let commonMap=null;
 function el(tag,text,cls,parent=app){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}function btn(text,fn,parent=app,cls=''){const e=el('button',text,cls,parent);e.onclick=fn;return e}function page(title,back){
@@ -683,7 +683,7 @@ function rooms(){
  if(region==='auto')renderManager(app,building,region,detail);
  else{const manager=detail.manager?.trim();if(manager)el('p','管理人：'+manager,'manager-info')}
  renderBuildingNotice(detail);
- el('p', detail.address, 'muted');
+ renderBuildingAddress(app,{address:detail.address||building.address}).classList.add('room-map');
  el('p', '全' + detail.rooms.length + '戸　残り ' + countUnvisited(detail.rooms) + '戸');
  const legend = el('div', undefined, 'legend');
  statuses.forEach(status => el('span', status, status==='完了'?'is-completed':'', legend).style.background = color(status));
