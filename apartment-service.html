@@ -139,7 +139,7 @@ function historyKey(){
  return key ? key.replace('sanarudai:companions:v1:','sanarudai:visit-history:v1:') : null;
 }
 function readHistory(key=historyKey()){
- try{const rows=key?JSON.parse(localStorage.getItem(key)||'[]'):[];return Array.isArray(rows)?rows.filter(x=>x&&['room','auto'].includes(x.region)&&x.buildingId!=null&&typeof x.name==='string'&&statuses.includes(x.status)).slice(0,50):[]}catch{return []}
+ try{const rows=key?JSON.parse(localStorage.getItem(key)||'[]'):[];return Array.isArray(rows)?rows.filter(x=>x&&['room','auto'].includes(x.region)&&x.buildingId!=null&&typeof x.name==='string'&&(statuses.includes(x.status)||/^未完[0-9]+$/.test(x.status))).slice(0,50):[]}catch{return []}
 }
 function appendHistory(key,entry){
  if(!key)return;
