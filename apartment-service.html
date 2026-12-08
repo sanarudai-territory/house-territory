@@ -79,11 +79,22 @@ const lastRegionKey = 'sanarudai:last-region';
 const townIndexLifetime = 60000;
 
 async function request(method, args) {
- const res = await fetch('https://script.google.com/macros/s/AKfycbxSwLm7A2lrmwv622uDPNrg4AYPNQYvWZPPgWyaOOM_S58-oDoOnQT3xYHCX54HrXAzKA/exec', {method:'POST',body:JSON.stringify({method,args})});
- if(!res.ok) throw new Error('通信エラー '+res.status);
- const data=await res.json();
- if(data.ok!==true) throw new Error(data.error||'APIはまだ準備中です');
- return data.result;
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),method==='saveVisit'?45000:30000);
+ try{
+  const res = await fetch('https://script.google.com/macros/s/AKfycbxSwLm7A2lrmwv622uDPNrg4AYPNQYvWZPPgWyaOOM_S58-oDoOnQT3xYHCX54HrXAzKA/exec', {method:'POST',signal:controller.signal,body:JSON.stringify({method,args})});
+  if(!res.ok) throw new Error('通信エラー '+res.status);
+  const data=await res.json();
+  if(data.ok!==true){const rejected=new Error(data.error||'APIはまだ準備中です');rejected.responseRejected=true;throw rejected;}
+  return data.result;
+ }catch(e){
+  if(method==='saveVisit'&&!e.responseRejected){
+   const uncertain=new Error('保存結果を確認できません。部屋の最新記録を確認してください。');
+   uncertain.saveUncertain=true;throw uncertain;
+  }
+  if(e.name==='AbortError')throw new Error('通信に時間がかかっています。電波を確認して、もう一度お試しください。');
+  throw e;
+ }finally{clearTimeout(timer)}
 }
 
 function requestTownIndex(key) {
@@ -343,7 +354,7 @@ async function recommendations(){
  }catch(e){if(out.isConnected){out.textContent='集計できませんでした。'+(e.message||e);btn('再試行',recommendations,out,'primary');}}
 }
 function towns(){page('',start);el('p','奉仕者：'+members.map(n=>n.trim()).filter(Boolean).join('、'),'muted');const c=card();const pair=el('div',undefined,'searchPair',c);btn('◎ 近くのアパマン',()=>locate(c),pair,'primary');btn('おすすめアパマン',recommendations,pair,'primary');el('p','位置情報は近くのアパマンを探す時だけ使います。','muted',c);const out=el('div',undefined,'',c);out.id='nearby';const search=field('input',app,'','町名を検索');el('h3','町名一覧');const list=el('div');function render(){list.replaceChildren();buildings.filter(b=>normalize(b.town).includes(normalize(search.value))).forEach(b=>btn(b.town+'　'+b.count+'件　›',()=>openTown(b.town),list,'town'));if(!list.children.length)el('p','該当なし','muted',list)}search.oninput=render;render()}
-function locate(c){const out=c.querySelector('#nearby');out.replaceChildren();el('p','現在地を取得中…','muted',out);if(!navigator.geolocation){out.textContent='位置情報を利用できません。下の町名一覧を使ってください。';return;}navigator.geolocation.getCurrentPosition(pos=>{if(!out.isConnected)return;out.textContent='近くの物件を検索中… 初回は時間がかかります。';call('getNearby',[region,pos.coords.latitude,pos.coords.longitude],d=>{if(!out.isConnected)return;out.replaceChildren();el('h3','近くのアパマン','',out);if(d.missing)el('p',d.missing+'件は住所位置を確認できず対象外です。','muted',out);if(!d.items.length)el('p','おすすめ対象がありません。','muted',out);d.items.forEach(b=>{const x=card(out);buildingHeading(x,b,region);if(region==='auto')renderManager(x,b,region);renderBuildingAddress(x,b,'　約'+b.distance+'m（直線距離）');el('p','残り '+b.remaining+' / '+b.total+'戸','',x);const bar=el('div',undefined,'bar',x);el('span',undefined,'',bar).style.width=b.percent+'%';btn('部屋番号を開く ›',()=>openSearchBuilding(b,'nearby'),x,'primary open-room-button');});refreshReservationBadges()},e=>{if(out.isConnected)out.textContent='検索できませんでした：'+(e.message||e)});},e=>{if(out.isConnected)out.textContent='位置情報を取得できません。ブラウザの許可を確認するか、町名一覧を使ってください。';},{enableHighAccuracy:false,timeout:15000,maximumAge:30000})}
+function locate(c){const out=c.querySelector('#nearby');out.replaceChildren();el('p','現在地を取得中…','muted',out);if(!navigator.geolocation){out.textContent='位置情報を利用できません。下の町名一覧を使ってください。';return;}navigator.geolocation.getCurrentPosition(pos=>{if(!out.isConnected)return;out.textContent='近くの物件を検索中… 初回は時間がかかります。';call('getNearby',[region,pos.coords.latitude,pos.coords.longitude],d=>{if(!out.isConnected)return;out.replaceChildren();el('h3','近くのアパマン','',out);if(d.missing)el('p',d.missing+'件は住所位置を確認できず対象外です。','muted',out);if(!d.items.length)el('p','近くに該当するマンションがありません。','muted',out);d.items.forEach(b=>{const x=card(out);buildingHeading(x,b,region);if(region==='auto')renderManager(x,b,region);renderBuildingAddress(x,b,'　約'+b.distance+'m（直線距離）');el('p','残り '+b.remaining+' / '+b.total+'戸','',x);const bar=el('div',undefined,'bar',x);el('span',undefined,'',bar).style.width=b.percent+'%';btn('部屋番号を開く ›',()=>openSearchBuilding(b,'nearby'),x,'primary open-room-button');});refreshReservationBadges()},e=>{if(out.isConnected)out.textContent='検索できませんでした：'+(e.message||e)});},e=>{if(out.isConnected)out.textContent='位置情報を取得できません。ブラウザの許可を確認するか、町名一覧を使ってください。';},{enableHighAccuracy:false,timeout:15000,maximumAge:30000})}
 // Shared apartment reservations. Use an isolated key in the existing authenticated records namespace.
 // No apartment reservations are stored in the public building-notice or visit APIs.
 const reservationStorageKey='territory-apartment-reservations-area-note-v1';
@@ -704,7 +715,7 @@ function rooms(){
  });
 
 }
-function edit(r){record=r;chosen='';page(r.number+'号室',rooms);const c=card();el('p','現在の記録：'+roomStatus(r)+' / '+(r.date||'日時なし'),'muted',c);el('p','前回の奉仕者：'+(r.member||'未入力'),'muted',c);el('label','奉仕者名','',c);const names=[...new Set(members.map(n=>n.trim()).filter(Boolean))];const previous=r.member.split(/[、,，]/).map(n=>n.trim()).filter(Boolean);const picked=new Set(previous.filter(n=>names.includes(n)));if(!picked.size&&names.length)picked.add(names[0]);const memberGrid=el('div',undefined,'grid choices',c);names.forEach(n=>{const b=btn(n,()=>{if(picked.has(n))picked.delete(n);else picked.add(n);paint()},memberGrid);function paint(){const on=picked.has(n);b.textContent=(on?'✓ ':'')+n;b.style.background=on?'#315d96':'#fff';b.style.color=on?'white':'#315d96';b.style.borderColor='#315d96';b.setAttribute('aria-pressed',String(on))}paint()});el('label','訪問結果','',c);const g=el('div',undefined,'grid choices',c);g.classList.add('visit-result-choices');const resultColors=['#101d36','#10372a','#79501e','#382318','#321b49','#47525e','#784b18'];const paintResults=()=>{for(const button of g.children){const on=button.dataset.result===chosen;button.classList.toggle('selected',on);button.setAttribute('aria-pressed',String(on));button.textContent=(on?'✓ ':'')+button.dataset.result}};statuses.forEach((s,i)=>{const label=s==='未完'?nextIncompleteStatus(r):s;const b=btn(label,()=>{chosen=label;paintResults()},g,'visit-result');b.dataset.result=label;b.style.background=resultColors[i]});paintResults();;el('label','備考（自由入力・任意）','',c);const note=field('textarea',c,cleanVisitNote(r.note),'必要な連絡事項');note.maxLength=5000;el('p','訪問日時は保存時に自動入力されます。','muted',c);const notice=el('p','','',c);notice.id='notice';const save=btn('訪問記録を保存',()=>{if(busy)return;if(!picked.size){notice.textContent='奉仕者を選択してください';return}if(!chosen){notice.textContent='訪問結果を選択してください';return}const outgoingNote=savedVisitNote(r,chosen,note.value);if(outgoingNote.length>5000){notice.textContent='備考を少し短くしてください';return}const savedHistoryKey=historyKey(),historyEntry={region,buildingId:building.id,name:String(detail.name||building.name),town:building.town||(nearbyBack?townOf(building.address||detail.address):town)||townOf(building.address||detail.address),number:r.number,status:chosen,date:new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())};busy=true;save.disabled=true;save.textContent='保存中…';request('saveVisit',[{region,buildingId:building.id,row:r.row,number:r.number,status:wireStatus(chosen),member:names.filter(n=>picked.has(n)).join('、'),note:outgoingNote,before:{status:r.status,date:r.date,member:r.member,note:r.note}}]).then(()=>{historyEntry.date=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());appendHistory(savedHistoryKey,historyEntry);busy=false;loadRooms()},e=>{busy=false;save.disabled=false;save.textContent='訪問記録を保存';notice.textContent=e.message||String(e)})},c,'primary visit-save-button')}const mapPin=window.frameElement?.dataset;
+function edit(r){record=r;chosen='';page(r.number+'号室',rooms);const c=card();el('p','現在の記録：'+roomStatus(r)+' / '+(r.date||'日時なし'),'muted',c);el('p','前回の奉仕者：'+(r.member||'未入力'),'muted',c);el('label','奉仕者名','',c);const names=[...new Set(members.map(n=>n.trim()).filter(Boolean))];const previous=r.member.split(/[、,，]/).map(n=>n.trim()).filter(Boolean);const picked=new Set(previous.filter(n=>names.includes(n)));if(!picked.size&&names.length)picked.add(names[0]);const memberGrid=el('div',undefined,'grid choices',c);names.forEach(n=>{const b=btn(n,()=>{if(picked.has(n))picked.delete(n);else picked.add(n);paint()},memberGrid);function paint(){const on=picked.has(n);b.textContent=(on?'✓ ':'')+n;b.style.background=on?'#315d96':'#fff';b.style.color=on?'white':'#315d96';b.style.borderColor='#315d96';b.setAttribute('aria-pressed',String(on))}paint()});el('label','訪問結果','',c);const g=el('div',undefined,'grid choices',c);g.classList.add('visit-result-choices');const resultColors=['#101d36','#10372a','#79501e','#382318','#321b49','#47525e','#784b18'];const paintResults=()=>{for(const button of g.children){const on=button.dataset.result===chosen;button.classList.toggle('selected',on);button.setAttribute('aria-pressed',String(on));button.textContent=(on?'✓ ':'')+button.dataset.result}};statuses.forEach((s,i)=>{const label=s==='未完'?nextIncompleteStatus(r):s;const b=btn(label,()=>{chosen=label;paintResults()},g,'visit-result');b.dataset.result=label;b.style.background=resultColors[i]});paintResults();;el('label','備考（自由入力・任意）','',c);const note=field('textarea',c,cleanVisitNote(r.note),'必要な連絡事項');note.maxLength=5000;el('p','訪問日時は保存時に自動入力されます。','muted',c);const notice=el('p','','',c);notice.id='notice';const save=btn('訪問記録を保存',()=>{if(busy)return;if(!picked.size){notice.textContent='奉仕者を選択してください';return}if(!chosen){notice.textContent='訪問結果を選択してください';return}const outgoingNote=savedVisitNote(r,chosen,note.value);if(outgoingNote.length>5000){notice.textContent='備考を少し短くしてください';return}const savedHistoryKey=historyKey(),historyEntry={region,buildingId:building.id,name:String(detail.name||building.name),town:building.town||(nearbyBack?townOf(building.address||detail.address):town)||townOf(building.address||detail.address),number:r.number,status:chosen,date:new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())};busy=true;save.disabled=true;save.textContent='保存中…';request('saveVisit',[{region,buildingId:building.id,row:r.row,number:r.number,status:wireStatus(chosen),member:names.filter(n=>picked.has(n)).join('、'),note:outgoingNote,before:{status:r.status,date:r.date,member:r.member,note:r.note}}]).then(()=>{historyEntry.date=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());appendHistory(savedHistoryKey,historyEntry);busy=false;loadRooms()},e=>{busy=false;save.disabled=false;save.textContent='訪問記録を保存';notice.textContent=e.message||String(e);if(e.saveUncertain){save.disabled=true;save.textContent='保存結果を確認してください';btn('部屋の最新記録を確認',loadRooms,c,'primary')}})},c,'primary visit-save-button')}const mapPin=window.frameElement?.dataset;
 const fromPin=mapPin&&['room','auto'].includes(mapPin.pinKind);
 function returnToMap(){window.frameElement.closest('dialog').close()}
 async function pinRooms(){
@@ -716,9 +727,22 @@ async function pinRooms(){
  }
  const host=el('div','マンションを確認中…');
  try{
-  const data=await request('getTownDetails',[region,null,false]);
+  let data;
+  const cache=window.parent===window?null:window.parent.territoryApartmentIndex;
+  const cached=cache?.[region];
+  if(cached&&cached.expires>Date.now())data=cached.data;
+  else{
+   data=await request('getTownDetails',[region,null,false]);
+   if(window.parent!==window){
+    window.parent.territoryApartmentIndex||={};
+    window.parent.territoryApartmentIndex[region]={data,expires:Date.now()+60000};
+   }
+  }
+  if(!host.isConnected)return;
   const key=s=>normalize(s).replace(/\s/g,'');
-  const matches=data.buildings.filter(b=>key(b.name)&&key(b.name)===key(mapPin.pinName));
+  const exact=data.buildings.filter(b=>mapPin.pinBuildingId&&String(b.id)===mapPin.pinBuildingId);
+  const nameKey=s=>key(s).replace(/[・･.．\-‐ー－]/g,'');
+  const matches=exact.length?exact:data.buildings.filter(b=>nameKey(b.name)&&nameKey(b.name)===nameKey(mapPin.pinName));
   function open(b){building=b;town=b.town;loadRooms()}
   if(matches.length===1&&matches[0].open)return open(matches[0]);
   host.textContent=matches.length?'住所を確認してください。':'同名のマンションが見つかりません。地図と登録名を確認してください。';
