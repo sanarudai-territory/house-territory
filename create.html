@@ -19,15 +19,15 @@ const endpoint='https://script.google.com/macros/s/AKfycbx3KW68wYHb-XN35C5Gz16k_
 let password='', version='', initialAreas;
 async function api(action,extra={}){if(!window.TerritoryGoogleAuth.token()){const panel=document.createElement('div');panel.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#fff;display:grid;place-content:center';document.body.append(panel);try{await window.TerritoryGoogleAuth.signIn(panel)}finally{panel.remove()}}const c=new AbortController(),t=setTimeout(()=>c.abort(),action==='saveSharedAreas'?180000:90000);try{const r=await fetch(endpoint,{signal:c.signal,cache:'no-store',method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action,...extra,appRole:'admin',idToken:window.TerritoryGoogleAuth?.token()||''})});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();if(!d?.ok){if(String(d?.error).includes('認証'))sessionStorage.removeItem('territory-admin-password');throw Error(d?.error||'共有通信失敗');}return d;}finally{clearTimeout(t);}}
 const initStatus=document.createElement('p');initStatus.id='startupNotice';initStatus.style.cssText='padding:12px;margin:0;background:#fffaf3';initStatus.textContent='10%　共有区域を読み込み中（処理段階の目安）';document.querySelector('header').after(initStatus);document.querySelector('main').inert=true;
-try{const login=await api('login');if(login.role!=='admin'){sessionStorage.removeItem('territory-admin-password');throw Error('管理者権限が必要です。再読み込みして管理用パスワードを入力してください');}sessionStorage.setItem('respect-session',password);sessionStorage.setItem('territory-admin-unlocked','1');initStatus.textContent='30%　区域データ取得中';const remote=await api('getSharedAreas');version=remote.version;if(remote.initialized){if(!Array.isArray(remote.areas))throw Error('区域データ形式が不正です');if(location.hash==='#clear-main-20261208'){
- history.replaceState(null,'',location.pathname+location.search);
+try{const login=await api('login');if(login.role!=='admin'){sessionStorage.removeItem('territory-admin-password');throw Error('管理者権限が必要です。再読み込みして管理用パスワードを入力してください');}sessionStorage.setItem('respect-session',password);sessionStorage.setItem('territory-admin-unlocked','1');initStatus.textContent='30%　区域データ取得中';const remote=await api('getSharedAreas');version=remote.version;if(remote.initialized){if(!Array.isArray(remote.areas))throw Error('区域データ形式が不正です');if(new URLSearchParams(location.search).get('cleanup')==='main-20261208'||location.hash==='#clear-main-20261208'){
+
  const main=a=>a?.boundary?.properties?.boundaryKind==='area';
  const count=remote.areas.filter(main).length;
- if(count&&confirm('区域境界線と赤い番号を'+count+'件削除しますか？ 枝番と訪問記録は残ります。')){
+ if(count){
   await api('saveSharedAreas',{version:remote.version,areas:remote.areas.filter(a=>!main(a))});
   const verified=await api('getSharedAreas');
   if(!Array.isArray(verified.areas)||verified.areas.some(main))throw Error('区域境界線の削除結果を確認してください');
-  remote.areas=verified.areas;version=verified.version;alert('区域境界線と番号を'+count+'件削除しました。');
+  history.replaceState(null,'',location.pathname);remote.areas=verified.areas;version=verified.version;alert('区域境界線と番号を'+count+'件削除しました。');
  }else if(!count)alert('保存済みの区域境界線は0件です。');
 }
 initialAreas=remote.areas;try{localStorage.setItem('territory-admin-v1',JSON.stringify(remote.areas));}catch(e){console.warn('端末キャッシュ保存失敗',e);}}else{const local=JSON.parse(localStorage.getItem('territory-admin-v1')||'null');if(!Array.isArray(local)||!local.length)throw Error('既存区域がある端末で初回移行してください');if(!confirm('この端末の区域 '+local.length+' 件を共有データとして初回登録しますか？'))throw Error('移行中止');const saved=await api('saveSharedAreas',{version,areas:local});version=saved.version;initialAreas=local;}initStatus.textContent='65%　地図を準備中';}catch(e){initStatus.textContent='区域取得失敗：'+(e.name==='AbortError'?'通信タイムアウト':e.message);const b=document.createElement('button');b.textContent='再読み込み';b.onclick=()=>location.reload();initStatus.append(b);initStatus.dataset.error='1';return;}
