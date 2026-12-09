@@ -502,9 +502,13 @@ function renderManager(parent,b,regionKey,knownDetail=null){
 function renderBuildingAddress(parent,b,extra=''){
  const row=el('div',undefined,'building-address',parent);
  el('p',String(b.address||'')+extra,'muted',row);
- if(b.address?.trim()){
+ const address=String(b.address||'').trim();
+ const name=String(b.name||'').trim();
+ if(address||name){
   const map=el('a','Googleマップで開く','',row);
-  map.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('浜松市 '+b.address.trim());
+  const locality=address.includes('浜松市')?address:'浜松市 '+address;
+  const query=[locality,name].filter(Boolean).join(' ').trim();
+  map.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query);
   map.target='_blank';map.rel='noopener';
  }
  return row;
@@ -694,7 +698,7 @@ function rooms(){
  if(region==='auto')renderManager(app,building,region,detail);
  else{const manager=detail.manager?.trim();if(manager)el('p','管理人：'+manager,'manager-info')}
  renderBuildingNotice(detail);
- renderBuildingAddress(app,{address:detail.address||building.address}).classList.add('room-map');
+ renderBuildingAddress(app,{name:detail.name||building.name,address:detail.address||building.address}).classList.add('room-map');
  el('p', '全' + detail.rooms.length + '戸　残り ' + countUnvisited(detail.rooms) + '戸');
  const legend = el('div', undefined, 'legend');
  statuses.forEach(status => el('span', status, status==='完了'?'is-completed':'', legend).style.background = color(status));
