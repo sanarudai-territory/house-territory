@@ -121,7 +121,7 @@ const status=document.createElement('button');status.textContent='意思尊重 �
  d.style.cssText='position:fixed;inset:0;margin:auto;width:min(100%,720px);max-width:100%;height:100%;height:100dvh;max-height:100%;box-sizing:border-box;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);border:0;border-radius:0;overflow:hidden';
  frame.title=label+' 訪問記録';frame.dataset.pinKind=key;frame.dataset.pinName=p.name||'';frame.dataset.pinBuildingId=p.buildingId==null?'':String(p.buildingId);
  frame.style.cssText='display:block;width:100%;height:calc(100% - 50px);border:0';
- frame.src='apartment-service.html?v=24';
+ frame.src='apartment-service.html?v=25';
  b.type='button';b.textContent='‹ 地図に戻る';b.style.cssText='display:block;width:100%;height:50px;margin:0;background:#123429;color:white;border:0;font-weight:bold';
  b.onclick=()=>{if(frame.contentWindow?.pinSaving?.())return alert('保存が終わるまでお待ちください。');d.close()};
  d.oncancel=event=>{event.preventDefault();b.click()};d.onclose=()=>d.remove();
