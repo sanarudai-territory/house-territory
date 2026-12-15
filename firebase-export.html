@@ -1,0 +1,31 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会衆用Firebaseへのコピー</title>
+<style>body{margin:0;background:#eae2d4;color:#432c23;font:16px system-ui}main{max-width:540px;margin:7vh auto;padding:24px}h1{font-size:25px}p{line-height:1.7}button,a.download{box-sizing:border-box;border:0;border-radius:12px;padding:16px 20px;background:#143e30;color:white;font:inherit;font-weight:bold;text-decoration:none;display:inline-block;margin-top:16px}button:disabled{opacity:.5}[hidden]{display:none!important}#status{white-space:pre-line}</style>
+<main><h1>会衆用Firebaseへのコピー</h1><p>区域・予約・訪問記録・地図マーク・アカウントの承認状態を、コピー用のファイルにまとめます。</p>
+<div id="login"></div><button id="export" hidden>最新データを書き出す</button><p id="status" role="status"></p><a class="download" id="download" hidden>コピー用ファイルを保存</a></main>
+<script src="google-auth-v33.js?v=64"></script><script>
+(()=>{'use strict';
+const endpoint='https://script.google.com/macros/s/AKfycbx3KW68wYHb-XN35C5Gz16k_IpXgDi-7RBEoEip3lQSBav0bpHHFxnIBDtACZ0fJJpU/exec';
+const $=id=>document.getElementById(id);let token,blobURL;
+async function read(action){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);try{
+ const r=await fetch(endpoint,{method:'POST',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action,appRole:'admin',idToken:token})});if(!r.ok)throw Error('通信エラー '+r.status);const d=await r.json();if(!d.ok)throw Error(d.error||'取得できませんでした');return d;
+}finally{clearTimeout(timer)}}
+const versions=records=>JSON.stringify(Object.keys(records).sort().map(k=>[k,records[k].version]));
+$('export').onclick=async()=>{const b=$('export');b.disabled=true;$('download').hidden=true;
+try{
+ $('status').textContent='区域を取得しています…';const areas=await read('getSharedAreas');
+ if(!areas.initialized||!Array.isArray(areas.areas)||!areas.version)throw Error('区域データを確認できません');
+ $('status').textContent='予約・訪問記録を取得しています…';const records=await read('getSharedRecords');
+ if(!records.records||typeof records.records!=='object'||Array.isArray(records.records))throw Error('記録の形式を確認できません');
+ $('status').textContent='地図マークを取得しています…';const map=await read('getMapPoints'),respect=await read('getRespectPoints');
+ if(!Array.isArray(map.points)||!Array.isArray(respect.points))throw Error('地図マークを確認できません');
+ $('status').textContent='アカウントの承認状態を取得しています…';const accounts=await read('listAccounts');if(!Array.isArray(accounts.accounts))throw Error('アカウント情報を確認できません');
+ $('status').textContent='取得中に更新がなかったか確認しています…';const endAreas=await read('getSharedAreas'),endRecords=await read('getSharedRecords');
+ if(areas.version!==endAreas.version||versions(records.records)!==versions(endRecords.records))throw Error('取得中にデータが更新されました。「最新データを書き出す」をもう一度押してください');
+ const data={schema:'sanarudai-territory-export/v1',source:'https://sanarudai-territory.github.io/house-territory/',targetProject:'sanarudai-territory-6a8bb',exportedAt:new Date().toISOString(),areas:{version:areas.version,areas:areas.areas},records:records.records,mapPoints:map.points,respectPoints:respect.points,accounts:accounts.accounts};
+ if(blobURL)URL.revokeObjectURL(blobURL);blobURL=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=$('download');a.href=blobURL;a.download='sanarudai-territory-export-'+new Date().toISOString().replace(/[^0-9]/g,'').slice(0,14)+'.json';a.hidden=false;
+ $('status').textContent='書き出しの準備ができました。\n区域 '+areas.areas.length+'件 ／ 記録 '+Object.keys(records.records).length+'件\n下のボタンで保存してください。';
+}catch(e){$('status').textContent='書き出しを完了できませんでした：'+e.message}finally{b.disabled=false}};
+(async()=>{try{$('status').textContent='管理者のGoogleアカウントでログインしてください。';token=await window.TerritoryGoogleAuth.signIn($('login'));const login=await read('login');if(login.role!=='admin')throw Error('区域管理の管理者アカウントでログインしてください');$('login').hidden=true;$('export').hidden=false;$('status').textContent='管理者の確認ができました。';}catch(e){$('status').textContent=e.message}})();
+})();
+</script></html>
