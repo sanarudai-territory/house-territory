@@ -1,0 +1,50 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>以前の区域記録を確認</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#ebe3d5;color:#39281e;font:16px system-ui,sans-serif}main{max-width:620px;margin:auto;padding:24px 18px}h1{font-size:24px}p{line-height:1.7}label{display:block;margin-top:20px}input{width:100%;font:inherit;padding:12px;border:1px solid #b8a48b;border-radius:9px;background:#fffaf3;color:inherit;margin-top:6px}button,a.download{font:inherit;font-weight:700;background:#143e30;color:white;border:0;border-radius:10px;padding:14px 18px;display:block;width:100%;margin-top:15px;text-align:center;text-decoration:none}article{background:#fffaf3;border:1px solid #c8b69e;border-radius:12px;padding:15px;margin:12px 0}article p{margin:8px 0 0}small{color:#76624c}#status{white-space:pre-line}a{color:#143e30}[hidden]{display:none!important}</style>
+<main><h1>以前の区域記録を確認</h1>
+<p>以前使っていたiPhone・ブラウザに残っている記録を確認します。記録の変更・削除・送信は行いません。</p>
+<label>区域番号<input id="area" value="008A" autocomplete="off" maxlength="100"></label>
+<button id="check" type="button">端末の記録を確認</button><p id="status" role="status"></p><div id="results"></div>
+<a id="download" class="download" hidden>見つかった記録を保存</a>
+<p><small>見つからない場合は、以前使っていたホーム画面の「奉仕区域」から「以前の記録を確認」を開いてください。</small></p>
+<p><a href="territories-v32.html">以前の区域アプリへ戻る</a></p></main>
+<script>
+(()=>{'use strict';
+ const $=id=>document.getElementById(id),plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
+ const normalize=v=>String(v).normalize('NFKC').trim().toUpperCase().replace(/^0+(?=\d)/,'');
+ const initial=new URLSearchParams(location.search).get('area');if(initial&&/^[A-Za-z0-9_-]{1,100}$/.test(initial))$('area').value=initial;
+ let blobURL='';
+ function parse(value){try{const data=typeof value==='string'?JSON.parse(value):value;return plain(data)?data:null}catch{return null}}
+ function counts(data){const result={completed:0,incomplete:0,unvisited:0,other:0};for(const value of Object.values(data)){
+  if(!plain(value))continue;
+  const rows=plain(value.apt?.data)?Object.values(value.apt.data):[value];
+  for(const row of rows){if(!plain(row))continue;const s=String(row.status||'未訪問');if(['会えた','完了'].includes(s))result.completed++;else if(s==='留守'||/^未完/.test(s))result.incomplete++;else if(s==='未訪問')result.unvisited++;else result.other++;}
+ }return result;}
+ $('check').onclick=()=>{
+  $('results').replaceChildren();$('download').hidden=true;if(blobURL){URL.revokeObjectURL(blobURL);blobURL='';}
+  const area=$('area').value.normalize('NFKC').trim();if(!/^[A-Za-z0-9_-]{1,100}$/.test(area)){$('status').textContent='区域番号を確認してください。';return;}
+  const wanted=normalize(area),candidates=[];
+  const match=k=>typeof k==='string'&&k.startsWith('territory-visits-')&&normalize(k.slice(17))===wanted;
+  function add(label,key,value){if(typeof value==='string'&&value.length>750000)return;const data=parse(value);if(!data)return;candidates.push({source:label,key,data,counts:counts(data)});}
+  try{
+   const keys=[];for(let i=0;i<localStorage.length;i++)keys.push(localStorage.key(i));
+   for(const key of keys){
+    if(match(key))add('端末の保存記録',key,localStorage.getItem(key));
+    else if(key?.startsWith('shared-backup:')&&match(key.slice(14)))add('共有読み込み前の控え',key.slice(14),localStorage.getItem(key));
+    else if(/^territory-v\d+-production-outbox:/.test(key||'')){
+     const pending=parse(localStorage.getItem(key));if(!pending)continue;
+     for(const [record,item] of Object.entries(pending)){if(!match(record)||!plain(item))continue;add('未送信の記録',record,item.value);if(item.base!=null)add('未送信記録の変更前の控え',record,item.base);}
+    }
+   }
+   const offline=parse(localStorage.getItem('territory-offline-profile-v1'));
+   for(const [record,item] of Object.entries(offline?.records||{}))if(match(record)&&plain(item))add('オフライン保存の控え',record,item.value);
+  }catch{$('status').textContent='このブラウザでは端末の保存場所を読み取れませんでした。以前使っていたアプリから確認してください。';return;}
+  if(!candidates.length){$('status').textContent='この区域の保存記録は、このブラウザでは見つかりませんでした。以前使っていた「奉仕区域」アイコンからも確認してください。';return;}
+  $('status').textContent='区域 '+area+'：保存記録・控えが '+candidates.length+' 件見つかりました。\n保存してChatGPTへ送ると、以前の記録を照合できます。';
+  for(const item of candidates){const card=document.createElement('article'),title=document.createElement('strong'),line=document.createElement('p');title.textContent=item.source;line.textContent='完了 '+item.counts.completed+' 件 ／ 未完 '+item.counts.incomplete+' 件 ／ 未訪問 '+item.counts.unvisited+' 件';card.append(title,line);$('results').append(card);}
+  const report={schema:'territory-local-record-check-v1',area,origin:location.origin,createdAt:new Date().toISOString(),candidates};
+  blobURL=URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'}));$('download').href=blobURL;$('download').download='territory-'+area+'-recovery.json';$('download').hidden=false;
+ };
+})();
+</script></html>
